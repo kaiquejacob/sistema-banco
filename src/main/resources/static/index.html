@@ -118,48 +118,51 @@
             <div class="sidebar-header">
                 <div class="auth-logo">
                     <span class="auth-logo-symbol"></span>
-                    <span>Banco</span>
+                    <span>Sistema Banco</span>
                 </div>
+                <button type="button" id="btn-menu" class="menu-compacto" aria-controls="menu-bancario" aria-expanded="false">Menu</button>
             </div>
 
-            <nav class="sidebar-nav">
-                <div class="nav-separador">Serviços</div>
-                <button class="nav-item ativo" data-secao="secao-dashboard">
-                    <span class="nav-icon">⌂</span>
-                    <span>Visão Geral</span>
-                </button>
-                <button class="nav-item" data-secao="secao-extrato">
-                    <span class="nav-icon">▤</span>
-                    <span>Extrato de Conta</span>
-                </button>
-                <button class="nav-item" data-secao="secao-transferir">
-                    <span class="nav-icon">↔</span>
-                    <span>Transferência Pix</span>
-                </button>
-                <button class="nav-item" data-secao="secao-deposito">
-                    <span class="nav-icon">↓</span>
-                    <span>Depósito em Conta</span>
-                </button>
-                <button class="nav-item" data-secao="secao-saque">
-                    <span class="nav-icon">↑</span>
-                    <span>Saque em Conta</span>
-                </button>
+            <div id="menu-bancario" class="sidebar-menu">
+                <nav class="sidebar-nav" aria-label="Navegação bancária">
+                    <div class="nav-separador">Serviços</div>
+                    <button class="nav-item ativo" data-secao="secao-dashboard" aria-current="page">
+                        <span class="nav-icon">⌂</span>
+                        <span>Visão Geral</span>
+                    </button>
+                    <button class="nav-item" data-secao="secao-extrato">
+                        <span class="nav-icon">▤</span>
+                        <span>Extrato</span>
+                    </button>
+                    <button class="nav-item" data-secao="secao-transferir">
+                        <span class="nav-icon">↔</span>
+                        <span>Transferência Pix</span>
+                    </button>
+                    <button class="nav-item" data-secao="secao-deposito">
+                        <span class="nav-icon">↓</span>
+                        <span>Depósito em Conta</span>
+                    </button>
+                    <button class="nav-item" data-secao="secao-saque">
+                        <span class="nav-icon">↑</span>
+                        <span>Saque em Conta</span>
+                    </button>
 
-                <!-- Menus de Gestão (Admin) -->
-                <div id="admin-nav-group" style="display: none;">
-                    <div class="nav-separador">Administração</div>
-                    <button class="nav-item" data-secao="secao-admin-contas">
-                        <span class="nav-icon">♙</span>
-                        <span>Gestão de Contas</span>
+                    <!-- Menus de Gestão (Admin) -->
+                    <div id="admin-nav-group" style="display: none;">
+                        <div class="nav-separador">Administração</div>
+                        <button class="nav-item" data-secao="secao-admin-contas">
+                            <span class="nav-icon">♙</span>
+                            <span>Gestão de Contas</span>
+                        </button>
+                    </div>
+                </nav>
+
+                <div class="sidebar-footer">
+                    <button id="btn-logout" class="btn btn-secondary btn-sm" style="width: 100%;">
+                        <span class="nav-icon">←</span>
+                        <span>Sair do Sistema</span>
                     </button>
                 </div>
-            </nav>
-
-            <div class="sidebar-footer">
-                <button id="btn-logout" class="btn btn-secondary btn-sm" style="width: 100%;">
-                    <span class="nav-icon">←</span>
-                    <span>Sair do Sistema</span>
-                </button>
             </div>
         </aside>
 
@@ -168,13 +171,10 @@
             <!-- Barra Superior (Topbar) -->
             <header class="topbar">
                 <div class="topbar-heading">
-                    <p class="eyebrow">Área do cliente</p>
-                    <h1 id="topbar-titulo" class="topbar-titulo">Visão Geral</h1>
+                    <h1 id="topbar-titulo" class="topbar-titulo" tabindex="-1">Visão Geral</h1>
                 </div>
                 <div class="topbar-user">
-                    <span class="topbar-bell" aria-hidden="true">♧</span>
                     <span id="user-badge" class="badge-papel">CLIENTE</span>
-                    <span class="user-avatar" aria-hidden="true">KJ</span>
                     <div class="user-info">
                         <div id="user-nome" class="user-nome">Carregando...</div>
                         <div id="user-detalhe" class="user-cpf">000.000.000-00</div>
@@ -186,90 +186,82 @@
             <main class="content-area">
 
                 <!-- SEÇÃO 1: PAINEL DA CONTA & AÇÕES RÁPIDAS (NÃO REPETE O EXTRATO) -->
-                <section id="secao-dashboard" class="secao-conteudo ativo">
-                    <div class="dashboard-hero">
-                        <p class="eyebrow">Resumo da sua conta</p>
-                        <h2>Olá, <span id="dashboard-nome">cliente</span>!</h2>
-                        <p>Acompanhe seu saldo e suas movimentações mais recentes.</p>
+                <section id="secao-dashboard" class="secao-conteudo conta-visao ativo">
+                    <div class="conta-painel">
+                        <div class="conta-saldo">
+                            <h2>Saldo disponível</h2>
+                            <p id="card-saldo" class="saldo-monetario">R$ 0,00</p>
+                            <p id="card-tipo-conta" class="conta-tipo">Conta Corrente</p>
+                        </div>
+                        <details class="conta-detalhes">
+                            <summary>Detalhes da conta</summary>
+                            <dl>
+                                <div>
+                                    <dt>CPF · Chave Pix padrão</dt>
+                                    <dd id="card-cpf-titular">-</dd>
+                                </div>
+                                <div>
+                                    <dt>Endereço cadastrado</dt>
+                                    <dd id="card-endereco-rua">Carregando endereço...</dd>
+                                    <dd id="card-endereco-cidade"></dd>
+                                </div>
+                            </dl>
+                        </details>
                     </div>
-                    
-                    <div class="painel-conta-integrado">
-                        <div class="painel-coluna">
-                            <div class="painel-label">Saldo disponível</div>
-                            <div id="card-saldo" class="painel-valor">R$ 0,00</div>
-                            <div id="card-tipo-conta" class="painel-subtexto">Conta Corrente</div>
-                        </div>
-                        <div class="painel-coluna">
-                            <div class="painel-label">Conta</div>
-                            <div class="painel-value-small" id="card-cpf-titular">CPF: -</div>
-                            <div class="painel-subtexto">Chave Pix padrão do titular</div>
-                        </div>
-                        <div class="painel-coluna painel-detalhe-secundario" aria-hidden="true">
-                            <div class="painel-label">Endereço cadastrado</div>
-                            <div class="painel-value-small" id="card-endereco-rua">Carregando endereço...</div>
-                            <div class="painel-subtexto" id="card-endereco-cidade">-</div>
-                        </div>
+                    <div class="conta-atalhos" role="group" aria-label="Atalhos de operações">
+                        <button type="button" id="atalho-pix" class="conta-acao conta-acao-principal">
+                            <span aria-hidden="true">↗</span> Transferir
+                        </button>
+                        <button type="button" id="atalho-deposito" class="conta-acao">
+                            <span aria-hidden="true">↓</span> Depositar
+                        </button>
+                        <button type="button" id="atalho-saque" class="conta-acao">
+                            <span aria-hidden="true">↑</span> Sacar
+                        </button>
                     </div>
-
-                    <div class="section-heading">
-                        <div>
-                            <p class="eyebrow">Ações rápidas</p>
-                            <h2>O que você precisa fazer?</h2>
+                    <div class="conta-painel">
+                        <div class="movimentacoes-cabecalho">
+                            <h2 id="titulo-movimentacoes">Últimas movimentações</h2>
+                            <button type="button" id="btn-ir-extrato" class="conta-acao conta-acao-texto">Ver extrato <span aria-hidden="true">→</span></button>
                         </div>
-                    </div>
-                    <div class="grid-atalhos">
-                        <div class="card-atalho" id="atalho-pix">
-                            <span class="shortcut-icon">↔</span>
-                            <div class="card-atalho-titulo">Transferência Pix</div>
-                            <div class="card-atalho-desc">Envie dinheiro para outra conta.</div>
-                        </div>
-                        <div class="card-atalho" id="atalho-saque">
-                            <span class="shortcut-icon">↑</span>
-                            <div class="card-atalho-titulo">Efetuar saque</div>
-                            <div class="card-atalho-desc">Retire dinheiro do seu saldo.</div>
-                        </div>
-                        <div class="card-atalho" id="atalho-deposito">
-                            <span class="shortcut-icon">↓</span>
-                            <div class="card-atalho-titulo">Efetuar Depósito</div>
-                            <div class="card-atalho-desc">Adicione dinheiro à sua conta.</div>
-                        </div>
+                        <table class="movimentacoes" aria-labelledby="titulo-movimentacoes">
+                            <thead><tr>
+                                <th scope="col">Data</th>
+                                <th scope="col">Descrição</th>
+                                <th scope="col">Valor</th>
+                            </tr></thead>
+                            <tbody id="tabela-ultimas-movimentacoes"></tbody>
+                        </table>
                     </div>
 
                 </section>
 
                 <!-- SEÇÃO 2: EXTRATO COMPLETO DE CONTA -->
-                <section id="secao-extrato" class="secao-conteudo">
-                    <div class="painel-conta-integrado" style="grid-template-columns: 1fr 1fr; margin-bottom: 20px;">
-                        <div class="painel-coluna">
-                            <div class="painel-label">Saldo em Conta</div>
-                            <div id="extrato-saldo-atual" class="painel-valor">R$ 0,00</div>
-                            <div class="painel-subtexto">Posição consolidada</div>
-                        </div>
-                        <div class="painel-coluna" style="display: flex; align-items: center; justify-content: flex-end;">
-                            <button id="btn-atualizar-extrato" class="btn btn-secondary btn-sm">
-                                Atualizar Lançamentos
+                <section id="secao-extrato" class="secao-conteudo conta-visao">
+                    <div class="conta-painel extrato-resumo">
+                        <div class="conta-saldo">
+                            <div>
+                                <h2>Saldo em conta</h2>
+                                <p id="extrato-saldo-atual" class="saldo-monetario">R$ 0,00</p>
+                            </div>
+                            <button type="button" id="btn-atualizar-extrato" class="conta-acao conta-acao-principal">
+                                <span aria-hidden="true">↻</span> Atualizar
                             </button>
                         </div>
+                        <p id="extrato-status" class="extrato-status" role="status"></p>
                     </div>
 
-                    <div class="tabela-container">
-                        <div class="tabela-cabecalho">
-                            <h3>Histórico de Lançamentos em Conta</h3>
+                    <div class="conta-painel">
+                        <div class="movimentacoes-cabecalho">
+                            <h2 id="titulo-extrato">Histórico de lançamentos</h2>
                         </div>
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Data / Hora</th>
-                                    <th>Tipo de Lançamento</th>
-                                    <th>Detalhamento</th>
-                                    <th style="text-align: right;">Valor</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tabela-extrato-completo">
-                                <tr>
-                                    <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 32px;">Carregando histórico...</td>
-                                </tr>
-                            </tbody>
+                        <table class="movimentacoes" aria-labelledby="titulo-extrato">
+                            <thead><tr>
+                                <th scope="col">Data</th>
+                                <th scope="col">Descrição</th>
+                                <th scope="col">Valor</th>
+                            </tr></thead>
+                            <tbody id="tabela-extrato-completo"></tbody>
                         </table>
                     </div>
                 </section>

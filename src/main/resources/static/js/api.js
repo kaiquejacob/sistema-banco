@@ -22,6 +22,8 @@ export function estaAutenticado() {
 }
 
 export async function apiFetch(caminho, opcoes = {}) {
+    const { signal } = opcoes;
+    signal?.throwIfAborted();
     const headers = {
         "Content-Type": "application/json",
         ...opcoes.headers
@@ -38,11 +40,13 @@ export async function apiFetch(caminho, opcoes = {}) {
             headers
         });
     } catch (e) {
+        signal?.throwIfAborted();
         const erroConexao = new Error("Não foi possível conectar ao servidor. Verifique se a aplicação está rodando.");
         erroConexao.status = 0;
         throw erroConexao;
     }
 
+    signal?.throwIfAborted();
     if (resposta.status === 401) {
         limparCredenciais();
         const erroAuth = new Error("Credenciais inválidas ou sessão expirada. Faça login novamente.");
