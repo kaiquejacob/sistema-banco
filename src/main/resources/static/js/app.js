@@ -370,6 +370,10 @@ function atualizarEnderecoDashboard(endereco) {
     }
 }
 
+function ehLancamentoDeEntrada(tipo) {
+    return tipo === "ABERTURA_CONTA" || tipo === "DEPOSITO" || tipo === "TRANSFERENCIA_RECEBIDA";
+}
+
 function renderizarTabelaUltimasMovimentacoes(transacoes) {
     const tbody = document.getElementById("tabela-ultimas-movimentacoes");
     if (!tbody) return;
@@ -387,7 +391,7 @@ function renderizarTabelaUltimasMovimentacoes(transacoes) {
     const ultimas = [...transacoes].reverse().slice(0, 3);
 
     tbody.innerHTML = ultimas.map(t => {
-        const ehPositivo = t.tipo === "DEPOSITO" || (t.tipo === "TRANSFERENCIA" && t.valor > 0);
+        const ehPositivo = ehLancamentoDeEntrada(t.tipo);
 
         return `
             <tr>
@@ -408,7 +412,7 @@ async function carregarExtratoCompleto() {
 
     try {
         const extrato = await apiFetch("/contas/me/extrato");
-        document.getElementById("extrato-saldo-atual").textContent = formatarMoeda(extrato.saldoAtual ?? dadosContaAtual?.saldo);
+        document.getElementById("extrato-saldo-atual").textContent = formatarMoeda(extrato.saldo);
 
         if (extrato.endereco && (!dadosContaAtual || !dadosContaAtual.endereco)) {
             if (dadosContaAtual) dadosContaAtual.endereco = extrato.endereco;
@@ -422,7 +426,7 @@ async function carregarExtratoCompleto() {
         }
 
         tbody.innerHTML = [...transacoes].reverse().map(t => {
-            const ehPositivo = t.tipo === "DEPOSITO" || (t.tipo === "TRANSFERENCIA" && t.valor > 0);
+            const ehPositivo = ehLancamentoDeEntrada(t.tipo);
 
             return `
                 <tr>
