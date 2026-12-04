@@ -110,7 +110,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/contas/me/saques")
                         .with(httpBasic(CPF_SAQUE, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"valor\":100.00}"))
+                        .content("{\"valor\":100.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cpf").value(CPF_SAQUE))
                 .andExpect(jsonPath("$.saldo").value(900.00));
@@ -121,7 +121,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/contas/me/saques")
                         .with(httpBasic(CPF_SAQUE, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"valor\":999999.00}"))
+                        .content("{\"valor\":999999.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 
@@ -265,7 +265,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":150.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":150.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cpf").value(CPF_ORIGEM))
                 .andExpect(jsonPath("$.saldo").value(850.00));
@@ -281,7 +281,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_ORIGEM + "\",\"valor\":10.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_ORIGEM + "\",\"valor\":10.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -290,7 +290,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":999999.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":999999.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 
@@ -299,7 +299,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"00000000191\",\"valor\":10.00}"))
+                        .content("{\"cpfDestino\":\"00000000191\",\"valor\":10.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isNotFound());
     }
 

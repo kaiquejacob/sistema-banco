@@ -47,6 +47,9 @@ function configurarNavegacaoAuth() {
 
     document.getElementById("btn-logout").addEventListener("click", () => {
         limparCredenciais();
+        const dialogo = document.getElementById("confirmacao-operacao");
+        document.getElementById("confirmacao-senha").value = "";
+        if (dialogo.open) dialogo.close("cancelar");
         consultaDashboard?.abort();
         consultaDashboard = null;
         fecharExtrato();
@@ -250,7 +253,31 @@ function configurarConsultaCep() {
    4. FORMULÁRIOS & REQUISIÇÕES
    ========================================================================== */
 
+function confirmarOperacao(titulo, resumo) {
+    const dialogo = document.getElementById("confirmacao-operacao");
+    const campo = document.getElementById("confirmacao-senha");
+    if (dialogo.open) return Promise.resolve(null);
+
+    document.getElementById("confirmacao-titulo").textContent = titulo;
+    document.getElementById("confirmacao-resumo").textContent = resumo;
+    dialogo.returnValue = "cancelar";
+    campo.value = "";
+
+    return new Promise(resolve => {
+        dialogo.addEventListener("close", () => {
+            const senha = dialogo.returnValue === "confirmar" ? campo.value : null;
+            campo.value = "";
+            resolve(senha);
+        }, { once: true });
+        dialogo.showModal();
+    });
+}
+
 function configurarFormularios() {
+    document.getElementById("confirmacao-cancelar").addEventListener("click", () => {
+        document.getElementById("confirmacao-operacao").close("cancelar");
+    });
+
     // 4.1 Login
     document.getElementById("form-login").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -320,11 +347,14 @@ function configurarFormularios() {
         e.preventDefault();
         const cpfDestino = document.getElementById("transf-cpf-destino").value.replace(/\D/g, "");
         const valor = parseFloat(document.getElementById("transf-valor").value);
+        const senha = await confirmarOperacao(
+            "Confirmar transferência", `${formatarMoeda(valor)} para o CPF ${formatarCpf(cpfDestino)}`);
+        if (senha === null) return;
 
         try {
             const contaAtualizada = await apiFetch("/transferencias", {
                 method: "POST",
-                body: JSON.stringify({ cpfDestino, valor })
+                body: JSON.stringify({ cpfDestino, valor, senha })
             });
 
             mostrarToast(`Transferência de ${formatarMoeda(valor)} efetuada.`, "sucesso", "Ordem Processada");
@@ -362,11 +392,13 @@ function configurarFormularios() {
     document.getElementById("form-saque").addEventListener("submit", async (e) => {
         e.preventDefault();
         const valor = parseFloat(document.getElementById("saque-valor").value);
+        const senha = await confirmarOperacao("Confirmar saque", formatarMoeda(valor));
+        if (senha === null) return;
 
         try {
             const contaAtualizada = await apiFetch("/contas/me/saques", {
                 method: "POST",
-                body: JSON.stringify({ valor })
+                body: JSON.stringify({ valor, senha })
             });
 
             mostrarToast(`Saque de ${formatarMoeda(valor)} liquidado.`, "sucesso", "Saque Concluído");

@@ -33,6 +33,14 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
             addEventListener: (evento, callback) => eventos.set(evento, callback),
             disparar: (evento, dados = {}) => eventos.get(evento)({ preventDefault() {}, ...dados }),
             reset() {},
+            focus() {},
+            showModal() { this.open = true; },
+            close(valor = this.returnValue) {
+                this.open = false;
+                this.returnValue = valor;
+                this.disparar("close");
+            },
+            querySelector() { return criarElemento(); },
             setAttribute: (nome, valor) => atributos.set(nome, valor),
             getAttribute: nome => atributos.get(nome)
         };
@@ -45,8 +53,8 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
         getElementById(id) {
             if (id === "toast-container") {
                 assert.ok(aoMostrarToast, "Erro inesperado ao carregar a tela");
-                aoMostrarToast();
-                return null;
+                const container = aoMostrarToast();
+                return container?.appendChild ? container : null;
             }
             if (!elementos.has(id)) {
                 elementos.set(id, criarElemento());
@@ -548,3 +556,51 @@ test("Carteira insere o nome do titular literalmente como texto", async t => {
     assert.equal(nome.textContent, titular);
     assert.equal(nome.children.length, 0);
 });
+
+for (const [formulario, campoValor, rota] of [
+    ["form-saque", "saque-valor", "/contas/me/saques"],
+    ["form-transferir", "transf-valor", "/transferencias"]
+]) {
+    test(`Confirmação de ${formulario} mostra o resumo, limpa a senha e preserva o login após 422`, async t => {
+        const { definirCredenciais, limparCredenciais } = await import(
+            "../../main/resources/static/js/api.js"
+        );
+        definirCredenciais("52998224725", "credencial-de-teste");
+        t.after(limparCredenciais);
+        t.mock.method(globalThis, "setTimeout", () => {});
+        const toasts = [];
+        const requisicoes = [];
+        const { app, elemento } = await prepararApp(t, async (caminho, opcoes) => {
+            requisicoes.push({ caminho, opcoes });
+            return Response.json({ detail: "Senha de confirmação incorreta." }, { status: 422 });
+        }, () => ({ appendChild: toast => toasts.push(toast) }));
+        app.configurarFormularios();
+        elemento(campoValor).value = "25.50";
+        elemento("transf-cpf-destino").value = "111.444.777-35";
+        const dialogo = elemento("confirmacao-operacao");
+        const senha = elemento("confirmacao-senha");
+
+        const cancelamento = elemento(formulario).disparar("submit");
+        assert.equal(dialogo.open, true);
+        const resumo = elemento("confirmacao-resumo").textContent;
+        assert.match(resumo, /25,50/);
+        if (rota === "/transferencias") assert.match(resumo, /111\.444\.777-35/);
+        senha.value = "digitada-antes-do-cancelamento";
+        elemento("confirmacao-cancelar").disparar("click");
+        await cancelamento;
+        assert.equal(senha.value, "");
+        assert.equal(requisicoes.length, 0);
+
+        const envio = elemento(formulario).disparar("submit");
+        senha.value = "confirmacao-incorreta";
+        dialogo.close("confirmar");
+        await envio;
+        assert.equal(senha.value, "");
+        assert.equal(requisicoes.length, 1);
+        assert.equal(requisicoes[0].caminho, rota);
+        assert.ok(requisicoes[0].opcoes.headers.Authorization.startsWith("Basic "));
+        assert.equal(JSON.parse(requisicoes[0].opcoes.body).senha, "confirmacao-incorreta");
+        assert.equal(app.estaAutenticado(), true);
+        assert.match(toasts[0].innerHTML, /Senha de confirmação incorreta/);
+    });
+}

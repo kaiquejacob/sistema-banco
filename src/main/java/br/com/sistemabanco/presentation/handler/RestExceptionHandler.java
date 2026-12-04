@@ -9,6 +9,7 @@ import br.com.sistemabanco.domain.exception.CpfJaCadastradoException;
 import br.com.sistemabanco.domain.exception.EmailInvalidoException;
 import br.com.sistemabanco.domain.exception.SaldoInsuficienteException;
 import br.com.sistemabanco.domain.exception.ServicoCepException;
+import br.com.sistemabanco.domain.exception.SenhaConfirmacaoInvalidaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -100,6 +101,15 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     // ---- 422 ----
+
+    @ExceptionHandler(SenhaConfirmacaoInvalidaException.class)
+    public ResponseEntity<ProblemDetail> handleSenhaConfirmacaoInvalida() {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+                UNPROCESSABLE_CONTENT, "Senha de confirmação incorreta.");
+        problema.setTitle("Confirmação de senha recusada");
+        problema.setProperty("codigo", "SENHA_CONFIRMACAO_INVALIDA");
+        return ResponseEntity.status(UNPROCESSABLE_CONTENT).body(problema);
+    }
 
     @ExceptionHandler(SaldoInsuficienteException.class)
     public ResponseEntity<ProblemDetail> handleSaldoInsuficiente(SaldoInsuficienteException ex) {

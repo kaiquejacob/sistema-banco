@@ -8,6 +8,8 @@ import br.com.sistemabanco.domain.service.CepService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -20,6 +22,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -27,6 +32,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -187,10 +193,63 @@ class SegurancaIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_D, SENHA_CLIENTE))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_B + "\",\"valor\":100.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_B + "\",\"valor\":100.00,\"senha\":\"" + SENHA_CLIENTE + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cpf").value(CPF_D))
                 .andExpect(jsonPath("$.saldo").value(900.00));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/contas/me/saques", "/transferencias"})
+    void exigeSenhaNaoVaziaParaMovimentar(String rota) throws Exception {
+        for (String campoSenha : new String[]{"", ",\"senha\":\"  \""}) {
+            mvc.perform(post(rota)
+                            .with(httpBasic(CPF_D, SENHA_CLIENTE))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoMovimentacao(rota, campoSenha)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(containsString("senha atual")));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/contas/me/saques", "/transferencias"})
+    void senhaDeConfirmacaoIncorretaPreservaSaldoEExtrato(String rota) throws Exception {
+        String origemAntes = extratoPersistido(CPF_D);
+        String destinoAntes = extratoPersistido(CPF_B);
+
+        mvc.perform(post(rota)
+                        .with(httpBasic(CPF_D, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoMovimentacao(rota, ",\"senha\":\"confirmacao-incorreta\"")))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.codigo").value("SENHA_CONFIRMACAO_INVALIDA"))
+                .andExpect(content().string(not(containsString("confirmacao-incorreta"))));
+
+        // O extrato inclui o saldo e todos os lançamentos, consultados novamente após a resposta.
+        assertEquals(origemAntes, extratoPersistido(CPF_D));
+        assertEquals(destinoAntes, extratoPersistido(CPF_B));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/contas/me/saques", "/transferencias"})
+    void confirmacaoCorretaNaoSubstituiAutenticacaoBasic(String rota) throws Exception {
+        mvc.perform(post(rota)
+                        .with(httpBasic(CPF_D, "credencial-incorreta"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoMovimentacao(rota, ",\"senha\":\"" + SENHA_CLIENTE + "\"")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String corpoMovimentacao(String rota, String campoSenha) {
+        String destino = rota.equals("/transferencias") ? ",\"cpfDestino\":\"" + CPF_B + "\"" : "";
+        return "{\"valor\":25.50" + destino + campoSenha + "}";
+    }
+
+    private String extratoPersistido(String cpf) throws Exception {
+        return mvc.perform(get("/contas/me/extrato").with(httpBasic(cpf, SENHA_CLIENTE)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
     }
 
     // ---- cadastro público ----

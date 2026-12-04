@@ -1,9 +1,11 @@
 package br.com.sistemabanco.presentation.controller;
 
 import br.com.sistemabanco.application.ContaService;
+import br.com.sistemabanco.infrastructure.security.ConfirmacaoDeSenha;
 import br.com.sistemabanco.domain.model.ContaBancaria;
 import br.com.sistemabanco.presentation.mapper.ExtratoMapper;
 import br.com.sistemabanco.presentation.requests.CriarContaRequest;
+import br.com.sistemabanco.presentation.requests.SaqueRequest;
 import br.com.sistemabanco.presentation.requests.ValorRequest;
 import br.com.sistemabanco.presentation.responses.ContaResponse;
 import br.com.sistemabanco.presentation.responses.ExtratoResponse;
@@ -33,9 +35,11 @@ import java.security.Principal;
 public class ContaController {
 
     private final ContaService contaService;
+    private final ConfirmacaoDeSenha confirmacaoDeSenha;
 
-    public ContaController(ContaService contaService) {
+    public ContaController(ContaService contaService, ConfirmacaoDeSenha confirmacaoDeSenha) {
         this.contaService = contaService;
+        this.confirmacaoDeSenha = confirmacaoDeSenha;
     }
 
     // ---- Público: cadastro ----
@@ -113,12 +117,14 @@ public class ContaController {
     @Operation(summary = "Realiza um saque na conta do cliente autenticado")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Saque realizado"),
+            @ApiResponse(responseCode = "400", description = "Requisição inválida"),
             @ApiResponse(responseCode = "401", description = "Não autenticado"),
             @ApiResponse(responseCode = "404", description = "Conta não encontrada"),
-            @ApiResponse(responseCode = "422", description = "Saldo insuficiente ou limite atingido")
+            @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA, saldo insuficiente ou limite atingido")
     })
     @PostMapping("/me/saques")
-    public ContaResponse sacar(Principal principal, @Valid @RequestBody ValorRequest request) {
+    public ContaResponse sacar(Principal principal, @Valid @RequestBody SaqueRequest request) {
+        confirmacaoDeSenha.exigir(principal.getName(), request.senha());
         contaService.sacar(principal.getName(), request.valor());
         return ContaResponse.de(contaService.buscarConta(principal.getName()));
     }

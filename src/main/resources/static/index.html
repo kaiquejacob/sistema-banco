@@ -305,7 +305,7 @@
                             </div>
                             <div class="operacao-acoes">
                                 <button type="submit" class="btn btn-primary" id="btn-confirmar-transferencia">
-                                    Confirmar Envio
+                                    Revisar transferência
                                 </button>
                             </div>
                         </form>
@@ -345,7 +345,7 @@
                             </div>
                             <div class="operacao-acoes">
                                 <button type="submit" class="btn btn-primary" id="btn-confirmar-saque">
-                                    Confirmar Saque
+                                    Revisar saque
                                 </button>
                             </div>
                         </form>
@@ -390,6 +390,22 @@
             </main>
         </div>
     </div>
+
+    <dialog id="confirmacao-operacao" class="confirmacao-operacao"
+            aria-labelledby="confirmacao-titulo" aria-describedby="confirmacao-resumo">
+        <form method="dialog" autocomplete="off">
+            <h2 id="confirmacao-titulo"></h2>
+            <p id="confirmacao-resumo"></p>
+            <div class="form-grupo">
+                <label for="confirmacao-senha">Senha atual do Sistema Banco</label>
+                <input type="password" id="confirmacao-senha" autocomplete="off" maxlength="64" required autofocus>
+            </div>
+            <div class="confirmacao-acoes">
+                <button type="button" class="btn btn-secondary" id="confirmacao-cancelar">Cancelar</button>
+                <button type="submit" class="btn btn-primary" value="confirmar">Confirmar operação</button>
+            </div>
+        </form>
+    </dialog>
 
 </body>
 </html>

@@ -115,8 +115,8 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | 👤 **Minha conta** | `GET /contas/me` | `CLIENTE` | Retorna os dados da conta autenticada |
 | 📝 **Meu extrato** | `GET /contas/me/extrato` | `CLIENTE` | Retorna o histórico de transações, com limite opcional |
 | 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Realiza depósito na conta autenticada |
-| 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque na conta autenticada |
-| 🔁 **Transferir** | `POST /transferencias` | `CLIENTE` | Transfere da conta autenticada para outra conta |
+| 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque após confirmar a senha atual |
+| 🔁 **Transferir** | `POST /transferencias` | `CLIENTE` | Transfere da conta autenticada após confirmar a senha atual |
 | 📊 **Listar contas** | `GET /contas` | `ADMIN` | Lista contas paginadas e ordenadas por saldo |
 | 🔍 **Buscar conta** | `GET /contas/admin/{cpf}` | `ADMIN` | Consulta uma conta pelo CPF |
 | 🧾 **Extrato por CPF** | `GET /contas/admin/{cpf}/extrato` | `ADMIN` | Consulta o extrato de qualquer conta |
@@ -202,10 +202,10 @@ O MySQL será iniciado na porta `3307`, o Prometheus em `9090` e o Grafana em `3
 
 ```bash
 # Linux/macOS
-export ADMIN_PASSWORD=SuaSenhaForte#1
+export ADMIN_PASSWORD="<senha inicial do administrador>"
 
 # Windows PowerShell
-$env:ADMIN_PASSWORD="SuaSenhaForte#1"
+$env:ADMIN_PASSWORD="<senha inicial do administrador>"
 ```
 
 O administrador será criado automaticamente no primeiro start, caso ainda não exista.
@@ -251,14 +251,14 @@ curl -X POST http://localhost:8080/contas \
     "cep": "01001000",
     "tipo": "CORRENTE",
     "saldoInicial": 1000.00,
-    "senha": "SenhaForte#1"
+    "senha": "<senha escolhida no cadastro>"
   }'
 ```
 
 #### 2. Consultar a própria conta
 
 ```bash
-curl -u 52998224725:SenhaForte#1 \
+curl -u 52998224725 \
   http://localhost:8080/contas/me
 ```
 
@@ -266,27 +266,28 @@ curl -u 52998224725:SenhaForte#1 \
 
 ```bash
 curl -X POST http://localhost:8080/contas/me/depositos \
-  -u 52998224725:SenhaForte#1 \
+  -u 52998224725 \
   -H "Content-Type: application/json" \
   -d '{"valor": 250.00}'
 ```
 
-#### 4. Realizar transferência
+#### 4. Confirmar saque ou transferência
 
-```bash
-curl -X POST http://localhost:8080/transferencias \
-  -u 52998224725:SenhaForte#1 \
-  -H "Content-Type: application/json" \
-  -d '{
-    "cpfDestino": "11144477735",
-    "valor": 100.00
-  }'
-```
+Na interface, revise o valor e, na transferência, o CPF de destino. Digite a senha atual do Sistema Banco para confirmar a operação.
+
+Na API, envie as credenciais HTTP Basic e um corpo JSON com estes campos obrigatórios:
+
+| Rota | Campos |
+| --- | --- |
+| `POST /contas/me/saques` | `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
+| `POST /transferencias` | `cpfDestino` (texto), `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
+
+A API retorna `400` se a senha estiver ausente ou em branco e `401` se a autenticação HTTP Basic falhar. Uma confirmação incorreta retorna `422` em `application/problem+json`, com `codigo: SENHA_CONFIRMACAO_INVALIDA`. O usuário pode corrigir a senha na interface sem entrar novamente.
 
 #### 5. Listar contas como administrador
 
 ```bash
-curl -u admin:SuaSenhaForte#1 \
+curl -u admin \
   http://localhost:8080/contas
 ```
 

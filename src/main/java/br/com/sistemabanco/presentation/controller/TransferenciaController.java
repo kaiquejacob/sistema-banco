@@ -1,6 +1,7 @@
 package br.com.sistemabanco.presentation.controller;
 
 import br.com.sistemabanco.application.ContaService;
+import br.com.sistemabanco.infrastructure.security.ConfirmacaoDeSenha;
 import br.com.sistemabanco.presentation.requests.TransferenciaRequest;
 import br.com.sistemabanco.presentation.responses.ContaResponse;
 import jakarta.validation.Valid;
@@ -21,9 +22,11 @@ import java.security.Principal;
 public class TransferenciaController {
 
     private final ContaService contaService;
+    private final ConfirmacaoDeSenha confirmacaoDeSenha;
 
-    public TransferenciaController(ContaService contaService) {
+    public TransferenciaController(ContaService contaService, ConfirmacaoDeSenha confirmacaoDeSenha) {
         this.contaService = contaService;
+        this.confirmacaoDeSenha = confirmacaoDeSenha;
     }
 
     @Operation(summary = "Realiza uma transferência da conta autenticada para outra conta")
@@ -33,10 +36,11 @@ public class TransferenciaController {
             @ApiResponse(responseCode = "401", description = "Não autenticado"),
             @ApiResponse(responseCode = "404", description = "Conta de destino não encontrada"),
             @ApiResponse(responseCode = "409", description = "Conflito de concorrência"),
-            @ApiResponse(responseCode = "422", description = "Saldo insuficiente")
+            @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA ou saldo insuficiente")
     })
     @PostMapping
     public ContaResponse transferir(Principal principal, @Valid @RequestBody TransferenciaRequest request) {
+        confirmacaoDeSenha.exigir(principal.getName(), request.senha());
         contaService.transferir(principal.getName(), request.cpfDestino(), request.valor());
         return ContaResponse.de(contaService.buscarConta(principal.getName()));
     }

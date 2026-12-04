@@ -38,7 +38,8 @@ public record CriarContaRequest(
         @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2)
         BigDecimal saldoInicial,
 
-        @Schema(description = "Senha de acesso, com no mínimo 8 caracteres", example = "SenhaForte#1")
+        @Schema(description = "Senha de acesso, com no mínimo 8 caracteres", format = "password",
+                accessMode = Schema.AccessMode.WRITE_ONLY)
         @NotBlank @Size(min = 8, max = 64)
         String senha
 ) {
