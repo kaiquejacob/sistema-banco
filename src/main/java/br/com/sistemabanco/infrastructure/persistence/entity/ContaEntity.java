@@ -37,6 +37,7 @@ public class ContaEntity {
     @Column(name = "data_abertura", nullable = false)
     private LocalDate dataAbertura;
 
+    // Colunas legadas mantidas para compatibilidade com o esquema existente.
     @Column(name = "saques_realizados", nullable = false)
     private int saquesRealizados;
 

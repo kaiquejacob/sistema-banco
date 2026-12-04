@@ -182,7 +182,9 @@ class ContaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.endereco.cidade").value("Sao Paulo"))
                 .andExpect(jsonPath("$.transacoes[0].tipo").value("DEPOSITO"))
-                .andExpect(jsonPath("$.detalhes.saquesGratuitosRestantes").value(2));
+                .andExpect(jsonPath("$.detalhes").isMap())
+                .andExpect(jsonPath("$.detalhes.saquesRealizadosNoMes").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.detalhes.saquesGratuitosRestantes").doesNotHaveJsonPath());
     }
 
     @Test
@@ -226,6 +228,18 @@ class ContaControllerTest {
     }
 
     @Test
+    void deveMostrarExtratoComoAdminSemCamposDaFranquiaMensal() throws Exception {
+        when(contaService.buscarConta(CPF)).thenReturn(conta("500.00"));
+
+        mockMvc.perform(get("/contas/admin/{cpf}/extrato", CPF))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cpf").value(CPF))
+                .andExpect(jsonPath("$.detalhes").isMap())
+                .andExpect(jsonPath("$.detalhes.saquesRealizadosNoMes").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.detalhes.saquesGratuitosRestantes").doesNotHaveJsonPath());
+    }
+
+    @Test
     void deveRemoverContaERetornar204() throws Exception {
         mockMvc.perform(delete("/contas/admin/{cpf}", CPF))
                 .andExpect(status().isNoContent());
@@ -234,14 +248,11 @@ class ContaControllerTest {
     }
 
     @Test
-    void deveCobrarTaxaDeManutencao() throws Exception {
-        when(contaService.buscarConta(CPF)).thenReturn(conta("988.00"));
-
+    void deveRetornar404ParaRotaDeCobrancaManualRemovida() throws Exception {
         mockMvc.perform(post("/contas/admin/{cpf}/taxa-manutencao", CPF))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(988.00));
+                .andExpect(status().isNotFound());
 
-        verify(contaService).cobrarTaxaManutencao(CPF);
+        verifyNoInteractions(contaService);
     }
 
     private ContaBancaria conta(String saldo) {

@@ -150,10 +150,4 @@ public class ContaController {
         contaService.removerConta(cpf);
         return ResponseEntity.noContent().build();
     }
-
-    @PostMapping("/admin/{cpf}/taxa-manutencao")
-    public ContaResponse cobrarTaxaManutencao(@PathVariable String cpf) {
-        contaService.cobrarTaxaManutencao(cpf);
-        return ContaResponse.de(contaService.buscarConta(cpf));
-    }
 }

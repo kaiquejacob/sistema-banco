@@ -32,7 +32,7 @@ API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**,
 O sistema oferece:
 
 - 🏦 **Cadastro de contas** corrente, poupança e investimento.
-- 💰 **Depósitos e saques** com regras de negócio, taxas e histórico de transações.
+- 💰 **Depósitos e saques** com limite diário de saque e histórico de transações.
 - 🔁 **Transferências** entre contas com débito e crédito em uma única transação.
 - 🧾 **Extrato** e consulta da própria conta por meio de rotas `/me`.
 - 🔐 **Autenticação HTTP Basic** com usuários `CLIENTE` e `ADMIN`.
@@ -121,9 +121,12 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | 🔍 **Buscar conta** | `GET /contas/admin/{cpf}` | `ADMIN` | Consulta uma conta pelo CPF |
 | 🧾 **Extrato por CPF** | `GET /contas/admin/{cpf}/extrato` | `ADMIN` | Consulta o extrato de qualquer conta |
 | ❌ **Remover conta** | `DELETE /contas/admin/{cpf}` | `ADMIN` | Remove uma conta sem histórico |
-| 💸 **Cobrar taxa** | `POST /contas/admin/{cpf}/taxa-manutencao` | `ADMIN` | Cobra a taxa de manutenção da conta |
 | ❤️ **Health check** | `GET /actuator/health` | Público | Verifica o estado da aplicação |
 | 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN` | Expõe métricas para o Prometheus |
+
+O limite diário é calculado pela soma dos saques do dia. A conta corrente tem limite de R$ 2.000, a poupança de R$ 1.000 e a conta investimento de R$ 5.000. Transferências ficam fora dessa soma. A franquia mensal e a tarifa automática de saque da conta corrente foram removidas.
+
+Os extratos do cliente (`GET /contas/me/extrato`) e do administrador (`GET /contas/admin/{cpf}/extrato`) deixaram de retornar `saquesRealizadosNoMes` e `saquesGratuitosRestantes`. O objeto `detalhes` da conta corrente passa a ser vazio. Lançamentos históricos `TAXA_SAQUE` e `TAXA_MANUTENCAO` continuam visíveis no extrato.
 
 ---
 
@@ -160,7 +163,7 @@ A API utiliza **HTTP Basic** com sessão stateless.
 ```text
 [✓] Cadastro público apenas para criação de conta
 [✓] CLIENTE acessa somente a própria conta por /contas/me
-[✓] ADMIN acessa listagem, consulta, exclusão e taxa de manutenção
+[✓] ADMIN acessa listagem, consulta, extrato e exclusão
 [✓] Rotas não mapeadas são negadas por padrão
 [✓] Senhas armazenadas com BCrypt
 [✓] Mensagem idêntica para usuário inexistente e senha incorreta

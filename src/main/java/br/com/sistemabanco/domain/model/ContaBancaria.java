@@ -206,10 +206,6 @@ public class ContaBancaria {
         this.historico.clear();
     }
 
-    public int getQuantidadeSaques() {
-        return 0;
-    }
-
     public BigDecimal getValorSaquesHoje() {
         renovarControleDiarioSeNecessario();
         return valorSaquesHoje;

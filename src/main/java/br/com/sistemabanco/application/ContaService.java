@@ -64,20 +64,6 @@ public class ContaService {
     }
 
     @Transactional
-    public void cobrarTaxaManutencao(String cpf) {
-        ContaBancaria conta = buscarConta(cpf);
-        BigDecimal taxa = conta.getTipoConta().calcularTaxaManutencao();
-        if (taxa.signum() == 0) {
-            return;
-        }
-        int tamanhoAntes = conta.getHistorico().size();
-
-        conta.debitarTarifa(taxa, TipoTransacao.TAXA_MANUTENCAO);
-
-        persistirNovasTransacoes(conta, tamanhoAntes);
-    }
-
-    @Transactional
     public void transferir(String cpfOrigem, String cpfDestino, BigDecimal valor) {
         ContaBancaria origem = buscarConta(cpfOrigem);
         ContaBancaria destino = buscarConta(cpfDestino);

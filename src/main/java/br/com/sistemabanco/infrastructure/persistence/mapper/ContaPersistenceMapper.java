@@ -25,16 +25,6 @@ public final class ContaPersistenceMapper {
         entity.setSaldo(conta.getSaldo());
         entity.setTipo(conta.getTipoConta());
         entity.setDataAbertura(conta.getDataAbertura());
-
-        if (conta instanceof ContaCorrente contaCorrente) {
-            entity.setSaquesRealizados(
-                    contaCorrente.getSaquesRealizados()
-            );
-            entity.setDataUltimoSaque(
-                    contaCorrente.getDataUltimoSaque()
-            );
-
-        }
     }
 
     public static ContaBancaria toDomain(ContaEntity entity)
@@ -52,9 +42,7 @@ public final class ContaPersistenceMapper {
                     entity.getCpf(),
                     entity.getEmail(),
                     entity.getDataAbertura(),
-                    endereco,
-                    entity.getSaquesRealizados(),
-                    entity.getDataUltimoSaque()
+                    endereco
             );
 
             case POUPANCA -> new ContaPoupanca(

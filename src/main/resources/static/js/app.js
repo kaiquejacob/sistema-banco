@@ -519,25 +519,11 @@ async function carregarContasAdmin() {
                 <td class="saldo-admin">${formatarMoeda(c.saldo)}</td>
                 <td style="text-align: center;">
                     <div style="display: flex; gap: 6px; justify-content: center;">
-                        <button class="btn btn-secondary btn-sm btn-taxa" data-cpf="${c.cpf}">Tarifar</button>
                         <button class="btn btn-danger btn-sm btn-remover" data-cpf="${c.cpf}">Encerrar</button>
                     </div>
                 </td>
             </tr>
         `).join("");
-
-        tbody.querySelectorAll(".btn-taxa").forEach(btn => {
-            btn.addEventListener("click", async () => {
-                const cpf = btn.getAttribute("data-cpf");
-                try {
-                    await apiFetch(`/contas/admin/${cpf}/taxa-manutencao`, { method: "POST" });
-                    mostrarToast("Tarifa de manutenção debitada com sucesso.", "sucesso");
-                    carregarContasAdmin();
-                } catch (erro) {
-                    mostrarToast(erro.message, "erro", "Falha ao tarifar conta");
-                }
-            });
-        });
 
         tbody.querySelectorAll(".btn-remover").forEach(btn => {
             btn.addEventListener("click", async () => {
