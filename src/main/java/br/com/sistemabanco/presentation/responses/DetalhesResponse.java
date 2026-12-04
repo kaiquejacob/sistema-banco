@@ -6,8 +6,6 @@ import java.math.BigDecimal;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record DetalhesResponse(
-        Integer saquesRealizadosNoMes,
-        Integer saquesGratuitosRestantes,
         BigDecimal rendimentoMensalEstimado,
         BigDecimal taxaAdministracao
 ) {

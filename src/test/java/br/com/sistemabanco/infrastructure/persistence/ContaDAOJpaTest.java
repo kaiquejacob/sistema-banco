@@ -2,6 +2,7 @@ package br.com.sistemabanco.infrastructure.persistence;
 
 import br.com.sistemabanco.domain.model.ContaBancaria;
 import br.com.sistemabanco.domain.model.ContaCorrente;
+import br.com.sistemabanco.domain.model.TipoTransacao;
 import br.com.sistemabanco.domain.model.Endereco;
 import br.com.sistemabanco.domain.model.ResumoConta;
 import br.com.sistemabanco.domain.repository.ContaDAO;
@@ -341,40 +342,26 @@ class ContaDAOJpaTest {
     }
 
     @Test
-    void devePersistirSaqueETaxaComoDuasTransacoesQueBatemComOSaldo() {
+    void devePersistirTresSaquesSemTarifa() {
+        String cpf = "11144477735";
         Endereco endereco = new Endereco("01001000", "Praca da Se", "Se", "Sao Paulo", "SP");
+        contaDAO.salvar(new ContaCorrente(
+                "Cliente Saque", new BigDecimal("1000.00"), cpf, "saque@example.com", endereco));
 
-        ContaBancaria conta = new ContaCorrente(
-                "Cliente Taxa",
-                new BigDecimal("1000.00"),
-                "11144477735",
-                "taxa@example.com",
-                java.time.LocalDate.now(),
-                endereco,
-                2,
-                java.time.LocalDate.now()
-        );
-        contaDAO.salvar(conta);
+        BigDecimal valor = new BigDecimal("100.00");
+        for (int i = 0; i < 3; i++) {
+            ContaBancaria conta = contaDAO.buscarPorCpf(cpf).orElseThrow();
+            conta.sacar(valor);
+            contaDAO.movimentarComTransacao(conta, List.of(conta.getHistorico().getLast()));
+        }
 
-        int tamanhoAntes = conta.getHistorico().size();
-        conta.sacar(new BigDecimal("100.00"));
-        contaDAO.movimentarComTransacao(
-                conta,
-                List.copyOf(conta.getHistorico().subList(tamanhoAntes, conta.getHistorico().size()))
-        );
-
-        ContaBancaria recarregada = contaDAO.buscarPorCpf("11144477735").orElseThrow();
-
-        assertEquals(0, new BigDecimal("890.00").compareTo(recarregada.getSaldo()));
-        assertEquals(2, recarregada.getHistorico().size());
-        assertEquals(
-                br.com.sistemabanco.domain.model.TipoTransacao.SAQUE,
-                recarregada.getHistorico().get(0).getTipo()
-        );
-        assertEquals(
-                br.com.sistemabanco.domain.model.TipoTransacao.TAXA_SAQUE,
-                recarregada.getHistorico().get(1).getTipo()
-        );
+        ContaBancaria recarregada = contaDAO.buscarPorCpf(cpf).orElseThrow();
+        assertEquals(new BigDecimal("700.00"), recarregada.getSaldo());
+        assertEquals(3, recarregada.getHistorico().size());
+        for (var transacao : recarregada.getHistorico()) {
+            assertEquals(TipoTransacao.SAQUE, transacao.getTipo());
+            assertEquals(valor, transacao.getValor());
+        }
     }
 
     @Test

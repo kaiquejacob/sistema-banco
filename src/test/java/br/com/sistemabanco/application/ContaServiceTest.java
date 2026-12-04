@@ -142,7 +142,7 @@ class ContaServiceTest {
     }
 
     @Test
-    void deveRegistrarSaqueETaxaComoTransacoesSeparadasAposAFranquia() {
+    void devePersistirTresSaquesSemTarifa() {
         when(contaDAO.buscarPorCpf("12345678909")).thenReturn(Optional.of(contaOrigem));
 
         contaService.sacar("12345678909", new BigDecimal("100.00"));
@@ -151,19 +151,12 @@ class ContaServiceTest {
 
         verify(contaDAO, times(3)).movimentarComTransacao(eq(contaOrigem), transacoesCaptor.capture());
 
-        List<Transacao> primeira = transacoesCaptor.getAllValues().get(0);
-        assertEquals(1, primeira.size());
-        assertEquals(TipoTransacao.SAQUE, primeira.get(0).getTipo());
-
-        List<Transacao> terceira = transacoesCaptor.getAllValues().get(2);
-        assertEquals(2, terceira.size());
-        assertEquals(TipoTransacao.SAQUE, terceira.get(0).getTipo());
-        assertEquals(0, new BigDecimal("100.00").compareTo(terceira.get(0).getValor()));
-        assertEquals(TipoTransacao.TAXA_SAQUE, terceira.get(1).getTipo());
-        assertEquals(0, new BigDecimal("10.00").compareTo(terceira.get(1).getValor()));
-
-        // 1000 - 3 saques de 100 - taxa de 10 = 690: o extrato bate com o saldo.
-        assertEquals(0, new BigDecimal("690.00").compareTo(contaOrigem.getSaldo()));
+        for (List<Transacao> transacoes : transacoesCaptor.getAllValues()) {
+            assertEquals(1, transacoes.size());
+            assertEquals(TipoTransacao.SAQUE, transacoes.getFirst().getTipo());
+            assertEquals(new BigDecimal("100.00"), transacoes.getFirst().getValor());
+        }
+        assertEquals(new BigDecimal("700.00"), contaOrigem.getSaldo());
     }
 
     @Test

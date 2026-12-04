@@ -239,11 +239,6 @@ public class ContaDAOJpa implements ContaDAO {
             ContaEntity entity
     ) {
         entity.setSaldo(conta.getSaldo());
-
-        if (conta instanceof ContaCorrente corrente) {
-            entity.setSaquesRealizados(corrente.getSaquesRealizados());
-            entity.setDataUltimoSaque(corrente.getDataUltimoSaque());
-        }
     }
 
     private ConflitoConcorrenciaException conflitoConcorrencia(

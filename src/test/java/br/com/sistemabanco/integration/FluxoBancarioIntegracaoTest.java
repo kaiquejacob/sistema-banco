@@ -24,6 +24,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.annotation.DirtiesContext;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Locale;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -129,19 +130,26 @@ class FluxoBancarioIntegracaoTest {
     }
 
     @Test
-    void extratoDeveExibirTaxaDeManutencaoHistorica() throws Exception {
+    void extratosDevemExibirTaxasHistoricasDeSaqueEManutencao() throws Exception {
         var conta = contaDAO.buscarPorCpf(CPF_TAXA).orElseThrow();
+        conta.debitarTarifa(new BigDecimal("10.00"), TipoTransacao.TAXA_SAQUE);
         conta.debitarTarifa(new BigDecimal("12.00"), TipoTransacao.TAXA_MANUTENCAO);
         contaDAO.movimentarComTransacao(conta, conta.getHistorico());
 
-        mvc.perform(get("/contas/me/extrato")
-                        .with(httpBasic(CPF_TAXA, SENHA)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(988.00))
-                .andExpect(jsonPath("$.transacoes.length()").value(1))
-                .andExpect(jsonPath("$.transacoes[0].tipo").value("TAXA_MANUTENCAO"))
-                .andExpect(jsonPath("$.transacoes[0].descricao").value("Taxa de manutenção"))
-                .andExpect(jsonPath("$.transacoes[0].valor").value(12.00));
+        for (var consulta : List.of(
+                get("/contas/me/extrato").with(httpBasic(CPF_TAXA, SENHA)),
+                get("/contas/admin/{cpf}/extrato", CPF_TAXA).with(httpBasic("admin", SENHA_ADMIN)))) {
+            mvc.perform(consulta)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.saldo").value(978.00))
+                    .andExpect(jsonPath("$.transacoes.length()").value(2))
+                    .andExpect(jsonPath("$.transacoes[0].tipo").value("TAXA_SAQUE"))
+                    .andExpect(jsonPath("$.transacoes[0].descricao").value("Taxa de saque"))
+                    .andExpect(jsonPath("$.transacoes[0].valor").value(10.00))
+                    .andExpect(jsonPath("$.transacoes[1].tipo").value("TAXA_MANUTENCAO"))
+                    .andExpect(jsonPath("$.transacoes[1].descricao").value("Taxa de manutenção"))
+                    .andExpect(jsonPath("$.transacoes[1].valor").value(12.00));
+        }
     }
 
     @Test

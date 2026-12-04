@@ -1,8 +1,11 @@
 package br.com.sistemabanco.domain.model;
 
 import br.com.sistemabanco.domain.exception.SaldoInsuficienteException;
+import br.com.sistemabanco.domain.factory.ContaFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -10,6 +13,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 class ContaBancariaTest {
 
@@ -36,74 +41,47 @@ class ContaBancariaTest {
         assertEquals(0, new BigDecimal("60.00").compareTo(conta.getSaldo()));
     }
 
-    @Test
-    void deveRespeitarLimiteDiarioDaModalidade() {
-        ContaCorrente conta = new ContaCorrente("Cliente Teste", new BigDecimal("3000.00"),
+    @ParameterizedTest
+    @CsvSource({"CORRENTE, 2000.00", "POUPANCA, 1000.00", "INVESTIMENTO, 5000.00"})
+    void deveRespeitarLimiteDiarioAcumuladoDaModalidade(TipoConta tipo, BigDecimal limite) {
+        ContaBancaria conta = ContaFactory.criarConta(tipo, "Cliente Teste", new BigDecimal("7000.00"),
                 "12345678909", "teste@email.com", endereco);
+        conta.debitarTransferencia(new BigDecimal("500.00"));
+        conta.depositar(new BigDecimal("100.00"), TipoTransacao.TRANSFERENCIA_RECEBIDA);
 
-        conta.sacar(new BigDecimal("2000.00"));
+        BigDecimal metade = limite.divide(new BigDecimal("2"));
+        conta.sacar(metade);
+        conta.sacar(metade);
 
-        assertThrows(RuntimeException.class, () -> conta.sacar(new BigDecimal("1.00")));
+        assertEquals(limite, conta.getValorSaquesHoje());
+        BigDecimal saldoAposOSaque = new BigDecimal("6600.00").subtract(limite);
+        assertEquals(saldoAposOSaque, conta.getSaldo());
+        List<Transacao> extratoAposOSaque = List.copyOf(conta.getHistorico());
+        assertEquals(4, extratoAposOSaque.size());
+
+        assertThrows(SaldoInsuficienteException.class, () -> conta.sacar(new BigDecimal("0.01")));
+        assertEquals(saldoAposOSaque, conta.getSaldo());
+        assertEquals(extratoAposOSaque, conta.getHistorico());
     }
 
     @Test
-    void transferenciaNaoDeveConsumirFranquiaDeSaque() {
-        ContaCorrente conta = new ContaCorrente("Cliente Teste", new BigDecimal("1000.00"),
+    void deveLiberarLimiteNaViradaDoDiaSemApagarExtrato() {
+        LocalDate hoje = LocalDate.now();
+        LocalDate amanha = hoje.plusDays(1);
+        ContaCorrente conta = new ContaCorrente("Cliente Teste", new BigDecimal("5000.00"),
                 "12345678909", "teste@email.com", endereco);
+        BigDecimal limite = new BigDecimal("2000.00");
+        conta.sacar(limite);
 
-        conta.debitarTransferencia(new BigDecimal("100.00"));
+        try (var calendario = mockStatic(LocalDate.class, CALLS_REAL_METHODS)) {
+            calendario.when(LocalDate::now).thenReturn(amanha);
 
-        assertEquals(0, conta.getSaquesRealizados());
-        assertEquals(0, new BigDecimal("900.00").compareTo(conta.getSaldo()));
-    }
-
-    @Test
-    void deveRegistrarTaxaComoTransacaoSeparadaAposAFranquia() {
-        ContaCorrente conta = contaComSaques("1000.00", 2);
-
-        conta.sacar(new BigDecimal("100.00"));
-
-        assertEquals(0, new BigDecimal("890.00").compareTo(conta.getSaldo()));
-
-        List<Transacao> historico = conta.getHistorico();
-        assertEquals(2, historico.size());
-        assertEquals(TipoTransacao.SAQUE, historico.get(0).getTipo());
-        assertEquals(0, new BigDecimal("100.00").compareTo(historico.get(0).getValor()));
-        assertEquals(TipoTransacao.TAXA_SAQUE, historico.get(1).getTipo());
-        assertEquals(0, new BigDecimal("10.00").compareTo(historico.get(1).getValor()));
-    }
-
-    @Test
-    void naoDeveCobrarTaxaDentroDaFranquia() {
-        ContaCorrente conta = contaComSaques("1000.00", 0);
-
-        conta.sacar(new BigDecimal("100.00"));
-
-        assertEquals(1, conta.getHistorico().size());
-        assertEquals(0, new BigDecimal("900.00").compareTo(conta.getSaldo()));
-    }
-
-    @Test
-    void naoDeveDebitarNadaQuandoSaldoNaoCobreSaqueMaisTaxa() {
-        ContaCorrente conta = contaComSaques("105.00", 2);
-
-        assertThrows(SaldoInsuficienteException.class,
-                () -> conta.sacar(new BigDecimal("100.00")));
-
-        assertEquals(0, new BigDecimal("105.00").compareTo(conta.getSaldo()));
-        assertTrue(conta.getHistorico().isEmpty());
-        assertEquals(2, conta.getSaquesRealizados());
-    }
-
-    @Test
-    void taxaDeSaqueNaoDeveConsumirLimiteDiario() {
-        ContaCorrente conta = contaComSaques("5000.00", 2);
-
-        conta.sacar(new BigDecimal("1990.00"));
-        assertEquals(0, new BigDecimal("1990.00").compareTo(conta.getValorSaquesHoje()));
-
-        conta.sacar(new BigDecimal("10.00"));
-        assertEquals(0, new BigDecimal("2000.00").compareTo(conta.getValorSaquesHoje()));
+            assertEquals(BigDecimal.ZERO, conta.getValorSaquesHoje());
+            conta.sacar(limite);
+            assertEquals(limite, conta.getValorSaquesHoje());
+            assertEquals(new BigDecimal("1000.00"), conta.getSaldo());
+            assertEquals(2, conta.getHistorico().size());
+        }
     }
 
     @Test
@@ -160,10 +138,4 @@ class ContaBancariaTest {
         comSaldo.registrarAbertura();
         assertEquals(1, comSaldo.getHistorico().size());
     }
-
-    private ContaCorrente contaComSaques(String saldo, int saquesRealizados) {
-        return new ContaCorrente("Cliente Teste", new BigDecimal(saldo), "12345678909",
-                "teste@email.com", LocalDate.now(), endereco, saquesRealizados, LocalDate.now());
-    }
-
 }

@@ -20,7 +20,7 @@ class ExtratoMapperTest {
     private final Endereco endereco = new Endereco("01001000", "Praca da Se", "Se", "Sao Paulo", "SP");
 
     @Test
-    void deveMontarExtratoDeContaCorrenteComSaquesRestantes() {
+    void deveMontarExtratoDeContaCorrenteComSaque() {
         ContaCorrente conta = new ContaCorrente("Maria Souza", new BigDecimal("1000.00"),
                 "12345678909", "maria@email.com", endereco);
         conta.sacar(new BigDecimal("100.00"));
@@ -32,8 +32,6 @@ class ExtratoMapperTest {
         assertEquals(1, extrato.transacoes().size());
         assertEquals(TipoTransacao.SAQUE, extrato.transacoes().get(0).tipo());
         assertEquals("Saque", extrato.transacoes().get(0).descricao());
-        assertEquals(1, extrato.detalhes().saquesRealizadosNoMes());
-        assertEquals(1, extrato.detalhes().saquesGratuitosRestantes());
         assertNull(extrato.detalhes().rendimentoMensalEstimado());
         assertNull(extrato.detalhes().taxaAdministracao());
     }
@@ -47,7 +45,6 @@ class ExtratoMapperTest {
 
         assertEquals(0, new BigDecimal("5.00").compareTo(extrato.detalhes().rendimentoMensalEstimado()));
         assertEquals(2, extrato.detalhes().rendimentoMensalEstimado().scale());
-        assertNull(extrato.detalhes().saquesRealizadosNoMes());
     }
 
     @Test

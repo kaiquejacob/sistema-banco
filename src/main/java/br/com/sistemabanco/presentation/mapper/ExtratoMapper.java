@@ -47,15 +47,11 @@ public final class ExtratoMapper {
 
     private static DetalhesResponse detalhesDe(ContaBancaria conta) {
         return switch (conta) {
-            case ContaCorrente corrente -> {
-                int saques = corrente.getSaquesRealizados();
-                int restantes = Math.max(0, corrente.getLimiteSaquesGratuitos() - saques);
-                yield new DetalhesResponse(saques, restantes, null, null);
-            }
+            case ContaCorrente corrente -> new DetalhesResponse(null, null);
             case ContaPoupanca poupanca ->
-                    new DetalhesResponse(null, null, arredondar(poupanca.calcularRendimentoMensal()), null);
+                    new DetalhesResponse(arredondar(poupanca.calcularRendimentoMensal()), null);
             case ContaInvestimento investimento ->
-                    new DetalhesResponse(null, null,
+                    new DetalhesResponse(
                             arredondar(investimento.calcularRendimentoMensal()),
                             investimento.getTaxaAdministracao());
             default -> null;
