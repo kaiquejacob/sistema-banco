@@ -9,6 +9,7 @@ import br.com.sistemabanco.domain.factory.ContaFactory;
 import br.com.sistemabanco.domain.model.*;
 import br.com.sistemabanco.domain.repository.ContaDAO;
 import br.com.sistemabanco.domain.service.CepService;
+import br.com.sistemabanco.domain.util.LimiteSenhaBcrypt;
 import br.com.sistemabanco.domain.util.Validador;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class ContaService {
     }
 
     public ContaBancaria criarConta(TipoConta tipo, String titular, BigDecimal saldo, String cpf, String email, String cep, String senha) {
+        LimiteSenhaBcrypt.validar(senha);
         if (!saldoSimuladoHabilitado && saldo != null && saldo.signum() > 0) {
             throw new SaldoSimuladoDesabilitadoException("Informe saldo inicial zero para cadastrar a conta.");
         }

@@ -619,3 +619,18 @@ test("Um 429 informa o tempo de espera e mantém a credencial HTTP Basic", async
     await assert.rejects(apiFetch("/contas/me"), { status: 429, message: /42 segundos/ });
     assert.equal(estaAutenticado(), true);
 });
+
+test("HTTP Basic codifica a senha multibyte em UTF-8", async t => {
+    const { apiFetch, definirCredenciais, limparCredenciais } = await import(
+        "../../main/resources/static/js/api.js"
+    );
+    const senha = "é".repeat(36);
+    definirCredenciais("52998224725", senha);
+    t.after(limparCredenciais);
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+    await apiFetch("/contas/me");
+
+    const [, opcoes] = fetch.mock.calls[0].arguments;
+    const token = opcoes.headers.Authorization.slice("Basic ".length);
+    assert.equal(Buffer.from(token, "base64").toString("utf8"), `52998224725:${senha}`);
+});

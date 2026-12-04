@@ -212,8 +212,8 @@ Forneça as variáveis ao Compose e ao processo que executa a aplicação, confo
 |---|---|---|
 | `DB_PASSWORD` | Senha do MySQL usada pelo Compose, pela API e pela conexão do IntelliJ | `<senha-local-mysql>` |
 | `GRAFANA_PASSWORD` | Senha inicial do administrador do Grafana | `<senha-local-grafana>` |
-| `ADMIN_PASSWORD` | Senha inicial do usuário `admin` do Sistema Banco, com pelo menos 8 caracteres | `<senha-local-admin-banco>` |
-| `PROMETHEUS_PASSWORD_FILE` | Caminho de um arquivo fora do repositório, com a senha exclusiva do usuário `prometheus` | `C:/Users/SeuUsuario/.sistema-banco/prometheus-password.txt` |
+| `ADMIN_PASSWORD` | Senha inicial do usuário `admin` do Sistema Banco, com pelo menos 8 caracteres e até 72 bytes em UTF-8 | `<senha-local-admin-banco>` |
+| `PROMETHEUS_PASSWORD_FILE` | Caminho de um arquivo fora do repositório, com a senha exclusiva do usuário `prometheus` (até 72 bytes em UTF-8) | `C:/Users/SeuUsuario/.sistema-banco/prometheus-password.txt` |
 
 No PowerShell, configure o caminho e grave a senha em uma única linha, em UTF-8 sem BOM. Os comandos solicitam as senhas sem incluí-las no histórico do shell.
 
@@ -321,7 +321,7 @@ Na API, envie as credenciais HTTP Basic e um corpo JSON com estes campos obrigat
 | `POST /contas/me/saques` | `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
 | `POST /transferencias` | `cpfDestino` (texto), `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
 
-A API retorna `400` se a senha estiver ausente ou em branco e `401` se a autenticação HTTP Basic falhar. Uma confirmação incorreta retorna `422` em `application/problem+json`, com `codigo: SENHA_CONFIRMACAO_INVALIDA`. O usuário pode corrigir a senha na interface sem entrar novamente.
+Cadastro e confirmação aceitam senhas com até 64 caracteres e até 72 bytes em UTF-8. Caracteres multibyte ocupam mais de um byte. A API retorna `400` se a senha de confirmação estiver ausente, em branco ou acima do limite. O cadastro também retorna `400` para senha acima do limite. Falhas de autenticação HTTP Basic retornam `401`. Uma confirmação incorreta retorna `422` em `application/problem+json`, com `codigo: SENHA_CONFIRMACAO_INVALIDA`. O usuário pode corrigir a senha na interface sem entrar novamente.
 
 #### 5. Listar contas como administrador
 

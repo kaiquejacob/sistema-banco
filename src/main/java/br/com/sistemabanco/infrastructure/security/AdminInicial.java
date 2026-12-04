@@ -1,5 +1,6 @@
 package br.com.sistemabanco.infrastructure.security;
 
+import br.com.sistemabanco.domain.util.LimiteSenhaBcrypt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +45,7 @@ public class AdminInicial implements ApplicationRunner {
             return;
         }
 
+        LimiteSenhaBcrypt.validar(senhaAdmin);
         usuarioRepository.save(
                 new UsuarioEntity(LOGIN_ADMIN, passwordEncoder.encode(senhaAdmin), Papel.ADMIN, null)
         );

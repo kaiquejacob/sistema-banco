@@ -19,7 +19,7 @@ public record TransferenciaRequest(
         @NotNull @Positive @Digits(integer = 13, fraction = 2)
         BigDecimal valor,
 
-        @Schema(description = "Senha atual do Sistema Banco", format = "password",
+        @Schema(description = "Senha atual do Sistema Banco, com até 72 bytes em UTF-8", format = "password",
                 accessMode = Schema.AccessMode.WRITE_ONLY, requiredMode = Schema.RequiredMode.REQUIRED,
                 maxLength = 64)
         @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)

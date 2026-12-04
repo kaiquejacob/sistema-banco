@@ -4,7 +4,8 @@ let credenciais = null;
 let usuarioLogado = null;
 
 export function definirCredenciais(usuario, senha) {
-    credenciais = btoa(`${usuario}:${senha}`);
+    const bytes = new TextEncoder().encode(`${usuario}:${senha}`);
+    credenciais = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
     usuarioLogado = usuario;
 }
 

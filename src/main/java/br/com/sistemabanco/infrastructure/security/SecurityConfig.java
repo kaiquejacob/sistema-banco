@@ -1,5 +1,6 @@
 package br.com.sistemabanco.infrastructure.security;
 
+import br.com.sistemabanco.domain.util.LimiteSenhaBcrypt;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -80,7 +81,12 @@ public class SecurityConfig {
         BasicAuthenticationFilter filtro = new BasicAuthenticationFilter(token -> {
             WebAuthenticationDetails detalhes = (WebAuthenticationDetails) token.getDetails();
             return protecao.autenticar(detalhes.getRemoteAddress(), token.getName(),
-                    () -> autenticador.authenticate(token));
+                    () -> {
+                        if (LimiteSenhaBcrypt.excedido((String) token.getCredentials())) {
+                            throw new BadCredentialsException("Credenciais inválidas.");
+                        }
+                        return autenticador.authenticate(token);
+                    });
         }, entryPoint);
 
         BasicAuthenticationConverter converter = new BasicAuthenticationConverter();

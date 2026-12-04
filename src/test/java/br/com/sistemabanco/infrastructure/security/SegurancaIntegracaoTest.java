@@ -370,7 +370,11 @@ class SegurancaIntegracaoTest {
     }
 
     private String extratoPersistido(String cpf) throws Exception {
-        return mvc.perform(get("/contas/me/extrato").with(httpBasic(cpf, SENHA_CLIENTE)))
+        return extratoPersistido(cpf, SENHA_CLIENTE);
+    }
+
+    private String extratoPersistido(String cpf, String senha) throws Exception {
+        return mvc.perform(get("/contas/me/extrato").with(httpBasic(cpf, senha)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
     }
@@ -396,6 +400,63 @@ class SegurancaIntegracaoTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.saldo").value(50.00))
                 .andExpect(jsonPath("$.transacoes[0].tipo").value("ABERTURA_CONTA"));
+    }
+
+    @Test
+    void cadastroRejeitaSenhaAcimaDe72BytesAntesDoViaCep() throws Exception {
+        String cpf = "00000000191";
+        String senhaAcimaDoLimite = "é".repeat(36) + "x";
+        mvc.perform(post("/contas").contentType(MediaType.APPLICATION_JSON)
+                        .content(cadastroComSenha(cpf, senhaAcimaDoLimite)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(containsString("72 bytes")))
+                .andExpect(content().string(not(containsString(senhaAcimaDoLimite))));
+
+        verifyNoInteractions(cepService);
+        assertTrue(contaDAO.buscarPorCpf(cpf).isEmpty());
+        assertTrue(usuarioRepository.findById(cpf).isEmpty());
+    }
+
+    @Test
+    void senhaDe72BytesFuncionaEConfirmacaoAcimaDoLimitePreservaExtratos() throws Exception {
+        String cpf = "24614182097";
+        String senhaNoLimite = "é".repeat(36);
+        String senhaAcimaDoLimite = senhaNoLimite + "x";
+        when(cepService.buscarEnderecoPorCep(any()))
+                .thenReturn(new Endereco("01001000", "Praça da Sé", "Sé", "São Paulo", "SP"));
+
+        mvc.perform(post("/contas").contentType(MediaType.APPLICATION_JSON)
+                        .content(cadastroComSenha(cpf, senhaNoLimite)))
+                .andExpect(status().isCreated());
+
+        String origemAntes = extratoPersistido(cpf, senhaNoLimite);
+        String destinoAntes = extratoPersistido(CPF_B);
+        for (String rota : new String[]{"/contas/me/saques", "/transferencias"}) {
+            mvc.perform(post(rota).with(httpBasic(cpf, senhaNoLimite))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoMovimentacao(rota, ",\"senha\":\"" + senhaAcimaDoLimite + "\"")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(containsString("72 bytes")))
+                    .andExpect(content().string(not(containsString(senhaAcimaDoLimite))));
+            assertEquals(origemAntes, extratoPersistido(cpf, senhaNoLimite));
+            assertEquals(destinoAntes, extratoPersistido(CPF_B));
+        }
+
+        mvc.perform(get("/contas/me").with(httpBasic(cpf, senhaAcimaDoLimite)))
+                .andExpect(status().isUnauthorized());
+        for (String rota : new String[]{"/contas/me/saques", "/transferencias"}) {
+            mvc.perform(post(rota).with(httpBasic(cpf, senhaNoLimite))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoMovimentacao(rota, ",\"senha\":\"" + senhaNoLimite + "\"")))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    private String cadastroComSenha(String cpf, String senha) {
+        return """
+                {"titular":"Cliente Teste","cpf":"%s","email":"%s@example.com",
+                 "cep":"01001000","tipo":"CORRENTE","saldoInicial":100.00,"senha":"%s"}
+                """.formatted(cpf, cpf, senha);
     }
 
     @Test
