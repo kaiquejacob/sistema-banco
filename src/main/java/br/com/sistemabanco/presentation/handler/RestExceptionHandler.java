@@ -8,6 +8,7 @@ import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.CpfJaCadastradoException;
 import br.com.sistemabanco.domain.exception.EmailInvalidoException;
 import br.com.sistemabanco.domain.exception.SaldoInsuficienteException;
+import br.com.sistemabanco.domain.exception.SaldoSimuladoDesabilitadoException;
 import br.com.sistemabanco.domain.exception.ServicoCepException;
 import br.com.sistemabanco.domain.exception.SenhaConfirmacaoInvalidaException;
 import br.com.sistemabanco.infrastructure.security.LimiteTentativasExcedidoException;
@@ -112,6 +113,14 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
                 UNPROCESSABLE_CONTENT, "Senha de confirmação incorreta.");
         problema.setTitle("Confirmação de senha recusada");
         problema.setProperty("codigo", "SENHA_CONFIRMACAO_INVALIDA");
+        return ResponseEntity.status(UNPROCESSABLE_CONTENT).body(problema);
+    }
+
+    @ExceptionHandler(SaldoSimuladoDesabilitadoException.class)
+    public ResponseEntity<ProblemDetail> handleSaldoSimuladoDesabilitado(SaldoSimuladoDesabilitadoException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(UNPROCESSABLE_CONTENT, ex.getMessage());
+        problema.setTitle("Saldo simulado desabilitado");
+        problema.setProperty("codigo", "SALDO_SIMULADO_DESABILITADO");
         return ResponseEntity.status(UNPROCESSABLE_CONTENT).body(problema);
     }
 

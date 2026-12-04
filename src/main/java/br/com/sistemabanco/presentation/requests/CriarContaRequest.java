@@ -34,7 +34,7 @@ public record CriarContaRequest(
         @NotNull
         TipoConta tipo,
 
-        @Schema(description = "Saldo inicial da conta", example = "100.00")
+        @Schema(description = "Saldo inicial da conta. Use zero se a simulação estiver desabilitada.", example = "0.00")
         @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2)
         BigDecimal saldoInicial,
 

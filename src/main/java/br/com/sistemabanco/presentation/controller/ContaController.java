@@ -49,6 +49,7 @@ public class ContaController {
             @ApiResponse(responseCode = "201", description = "Conta criada"),
             @ApiResponse(responseCode = "400", description = "Dados inválidos"),
             @ApiResponse(responseCode = "409", description = "CPF já cadastrado"),
+            @ApiResponse(responseCode = "422", description = "Saldo inicial positivo com simulação desabilitada"),
             @ApiResponse(responseCode = "429", description = "Limite de cadastro. Consulte Retry-After."),
             @ApiResponse(responseCode = "502", description = "Falha ao consultar o ViaCEP")
     })
@@ -102,12 +103,12 @@ public class ContaController {
         return ExtratoMapper.de(conta);
     }
 
-    @Operation(summary = "Realiza um depósito na conta do cliente autenticado")
+    @Operation(summary = "Realiza um depósito na conta do cliente autenticado quando a simulação está habilitada")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Depósito realizado"),
             @ApiResponse(responseCode = "400", description = "Valor inválido"),
             @ApiResponse(responseCode = "401", description = "Não autenticado"),
-            @ApiResponse(responseCode = "422", description = "Operação não permitida")
+            @ApiResponse(responseCode = "422", description = "Saldo simulado desabilitado ou operação não permitida")
     })
     @PostMapping("/me/depositos")
     public ContaResponse depositar(Principal principal, @Valid @RequestBody ValorRequest request) {

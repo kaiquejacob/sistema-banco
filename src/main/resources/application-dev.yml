@@ -1,3 +1,7 @@
+banco:
+  saldo-simulado:
+    habilitado: true
+
 springdoc:
   swagger-ui:
     enabled: true

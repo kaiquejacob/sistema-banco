@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 
-@SpringBootTest
+@SpringBootTest(properties = "banco.saldo-simulado.habilitado=true")
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SegurancaIntegracaoTest {
@@ -392,9 +392,10 @@ class SegurancaIntegracaoTest {
                 .andExpect(jsonPath("$.cpf").value(CPF_NOVO));
 
         // A senha informada no cadastro já serve para entrar.
-        mvc.perform(get("/contas/me").with(httpBasic(CPF_NOVO, "SenhaNova#1")))
+        mvc.perform(get("/contas/me/extrato").with(httpBasic(CPF_NOVO, "SenhaNova#1")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(50.00));
+                .andExpect(jsonPath("$.saldo").value(50.00))
+                .andExpect(jsonPath("$.transacoes[0].tipo").value("ABERTURA_CONTA"));
     }
 
     @Test

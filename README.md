@@ -32,7 +32,7 @@ API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**,
 O sistema oferece:
 
 - 🏦 **Cadastro de contas** corrente, poupança e investimento.
-- 💰 **Depósitos e saques** com limite diário de saque e histórico de transações.
+- 💰 **Saques** com limite diário e histórico de transações, além de depósitos simulados no perfil local.
 - 🔁 **Transferências** entre contas com débito e crédito em uma única transação.
 - 🧾 **Extrato** e consulta da própria conta por meio de rotas `/me`.
 - 🔐 **Autenticação HTTP Basic** com usuários `CLIENTE` e `ADMIN`.
@@ -114,7 +114,7 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | 🏦 **Criar conta** | `POST /contas` | Público | Cadastra conta, endereço e credencial de acesso |
 | 👤 **Minha conta** | `GET /contas/me` | `CLIENTE` | Retorna os dados da conta autenticada |
 | 📝 **Meu extrato** | `GET /contas/me/extrato` | `CLIENTE` | Retorna o histórico de transações, com limite opcional |
-| 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Realiza depósito na conta autenticada |
+| 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Credita um depósito quando o saldo simulado está habilitado |
 | 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque após confirmar a senha atual |
 | 🔁 **Transferir** | `POST /transferencias` | `CLIENTE` | Transfere da conta autenticada após confirmar a senha atual |
 | 📊 **Listar contas** | `GET /contas` | `ADMIN` | Lista contas paginadas e ordenadas por saldo |
@@ -236,7 +236,11 @@ A interface e a API estarão disponíveis em:
 http://localhost:8080
 ```
 
-### 5. Executar com Swagger
+### 5. Executar com Swagger e saldo simulado
+
+A configuração `banco.saldo-simulado.habilitado` é `false` por padrão em `application.yml`. Nesse modo, `POST /contas` aceita `saldoInicial: 0` e recusa saldo inicial positivo antes de consultar o ViaCEP ou salvar a conta e a credencial. `POST /contas/me/depositos` recusa o depósito antes de alterar o saldo ou o extrato. As duas recusas retornam `422` em `application/problem+json`, com `codigo: SALDO_SIMULADO_DESABILITADO` e uma mensagem específica para a operação.
+
+O perfil local `dev` habilita o saldo simulado em `application-dev.yml`. Use este perfil para testar cadastro com saldo inicial positivo e depósitos manuais. Saques, transferências e extratos funcionam nos dois modos.
 
 ```bash
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
@@ -264,7 +268,7 @@ curl -X POST http://localhost:8080/contas \
     "email": "kaique@example.com",
     "cep": "01001000",
     "tipo": "CORRENTE",
-    "saldoInicial": 1000.00,
+    "saldoInicial": 0,
     "senha": "<senha escolhida no cadastro>"
   }'
 ```
@@ -276,7 +280,7 @@ curl -u 52998224725 \
   http://localhost:8080/contas/me
 ```
 
-#### 3. Realizar depósito
+#### 3. Realizar depósito simulado com o perfil local `dev`
 
 ```bash
 curl -X POST http://localhost:8080/contas/me/depositos \

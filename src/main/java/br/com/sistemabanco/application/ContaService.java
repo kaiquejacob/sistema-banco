@@ -4,11 +4,13 @@ import br.com.sistemabanco.domain.exception.ContaComSaldoException;
 import br.com.sistemabanco.domain.exception.ContaNaoEncontradaException;
 import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.CpfJaCadastradoException;
+import br.com.sistemabanco.domain.exception.SaldoSimuladoDesabilitadoException;
 import br.com.sistemabanco.domain.factory.ContaFactory;
 import br.com.sistemabanco.domain.model.*;
 import br.com.sistemabanco.domain.repository.ContaDAO;
 import br.com.sistemabanco.domain.service.CepService;
 import br.com.sistemabanco.domain.util.Validador;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,17 +23,27 @@ public class ContaService {
     private final ContaDAO contaDAO;
     private final CepService cepService;
     private final RegistroDeConta registroDeConta;
+    private final boolean saldoSimuladoHabilitado;
 
-    public ContaService(ContaDAO contaDAO, CepService cepService, RegistroDeConta registroDeConta) {
+    public ContaService(
+            ContaDAO contaDAO,
+            CepService cepService,
+            RegistroDeConta registroDeConta,
+            @Value("${banco.saldo-simulado.habilitado:false}") boolean saldoSimuladoHabilitado
+    ) {
         if (contaDAO == null || cepService == null || registroDeConta == null) {
             throw new IllegalArgumentException("As dependências do serviço não podem ser nulas.");
         }
         this.contaDAO = contaDAO;
         this.cepService = cepService;
         this.registroDeConta = registroDeConta;
+        this.saldoSimuladoHabilitado = saldoSimuladoHabilitado;
     }
 
     public ContaBancaria criarConta(TipoConta tipo, String titular, BigDecimal saldo, String cpf, String email, String cep, String senha) {
+        if (!saldoSimuladoHabilitado && saldo != null && saldo.signum() > 0) {
+            throw new SaldoSimuladoDesabilitadoException("Informe saldo inicial zero para cadastrar a conta.");
+        }
         String cpfNormalizado = validarCpf(cpf);
         if (contaDAO.buscarPorCpf(cpfNormalizado).isPresent()) {
             throw new CpfJaCadastradoException("Já existe uma conta cadastrada para o CPF: " + cpfNormalizado);
@@ -45,6 +57,9 @@ public class ContaService {
 
     @Transactional
     public void depositar(String cpf, BigDecimal valor) {
+        if (!saldoSimuladoHabilitado) {
+            throw new SaldoSimuladoDesabilitadoException("Depósitos simulados estão desabilitados neste ambiente.");
+        }
         ContaBancaria conta = buscarConta(cpf);
         int tamanhoAntes = conta.getHistorico().size();
 

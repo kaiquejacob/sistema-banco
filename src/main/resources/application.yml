@@ -1,3 +1,7 @@
+banco:
+  saldo-simulado:
+    habilitado: false
+
 server:
   forward-headers-strategy: none
 
