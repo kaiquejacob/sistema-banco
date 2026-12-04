@@ -1,0 +1,271 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+
+const appUrl = new URL("../../main/resources/static/js/app.js", import.meta.url);
+const codigoApp = await readFile(appUrl, "utf8");
+// Carrega o módulo de produção e expõe os pontos de entrada das telas ao teste.
+const moduloApp = codigoApp.replace(/from "(\.\/[^"]+)"/g,
+    (_, caminho) => `from "${new URL(caminho, appUrl).href}"`)
+    + "\nexport { carregarDadosContaCliente, carregarExtratoCompleto, configurarNavegacaoAuth, configurarFormularios, dadosContaAtual, estaAutenticado };";
+
+async function prepararApp(t, requisitar, aoMostrarToast) {
+    const elementos = new Map();
+    t.mock.method(globalThis, "fetch", requisitar);
+    const documento = {
+        addEventListener() {},
+        querySelectorAll() { return []; },
+        getElementById(id) {
+            if (id === "toast-container") {
+                assert.ok(aoMostrarToast, "Erro inesperado ao carregar a tela");
+                aoMostrarToast();
+                return null;
+            }
+            if (!elementos.has(id)) {
+                const atributos = new Map();
+                const eventos = new Map();
+                elementos.set(id, {
+                    style: {},
+                    classList: { add() {}, remove() {} },
+                    addEventListener: (evento, callback) => eventos.set(evento, callback),
+                    disparar: evento => eventos.get(evento)({ preventDefault() {} }),
+                    reset() {},
+                    setAttribute: (nome, valor) => atributos.set(nome, valor),
+                    getAttribute: nome => atributos.get(nome)
+                });
+            }
+            return elementos.get(id);
+        }
+    };
+    const documentOriginal = Object.getOwnPropertyDescriptor(globalThis, "document");
+    Object.defineProperty(globalThis, "document", { configurable: true, value: documento });
+    t.after(() => {
+        if (documentOriginal) Object.defineProperty(globalThis, "document", documentOriginal);
+        else delete globalThis.document;
+    });
+    const app = await import(`data:text/javascript;base64,${Buffer.from(moduloApp).toString("base64")}`);
+    return { app, elementos, elemento: id => documento.getElementById(id) };
+}
+
+async function prepararTelas(t, transacoes) {
+    const conta = { cpf: "12345678909", titular: "Cliente Teste", tipo: "CORRENTE", saldo: 100 };
+    const extrato = { ...conta, endereco: null, detalhes: null, transacoes };
+    const respostas = new Map([
+        ["/contas/me", conta],
+        ["/contas/me/extrato", extrato]
+    ]);
+    const { app, elementos } = await prepararApp(t, async caminho => {
+        assert.ok(respostas.has(caminho), `Rota inesperada: ${caminho}`);
+        return Response.json(respostas.get(caminho));
+    });
+    await app.carregarDadosContaCliente();
+    return { app, extrato, elementos };
+}
+
+function lancamento(tipo, descricao, dia = 1) {
+    return { tipo, descricao, valor: 100, dataHora: `2026-12-0${dia}T10:00:00` };
+}
+
+const casos = [
+    ["ABERTURA_CONTA", "Saldo Inicial", "+", "valor-positivo"],
+    ["DEPOSITO", "Depósito", "+", "valor-positivo"],
+    ["TRANSFERENCIA_RECEBIDA", "Transf. Recebida", "+", "valor-positivo"],
+    ["SAQUE", "Saque", "-", "valor-negativo"],
+    ["TRANSFERENCIA_ENVIADA", "Transf. Enviada", "-", "valor-negativo"],
+    ["TAXA_SAQUE", "Taxa de saque", "-", "valor-negativo"],
+    ["TAXA_MANUTENCAO", "Taxa de manutenção", "-", "valor-negativo"]
+];
+
+for (const [tipo, descricao, sinal, classe] of casos) {
+    for (const tabela of ["tabela-ultimas-movimentacoes", "tabela-extrato-completo"]) {
+        test(`${tipo} de R$ 100 em ${tabela}`, async t => {
+            const { app, elementos } = await prepararTelas(t, [lancamento(tipo, descricao)]);
+            await app.carregarExtratoCompleto();
+            const html = elementos.get(tabela).innerHTML;
+            const valor = html.match(/class="(valor-[^"]+)">\s*([^<]+)<\/td>/);
+            assert.deepEqual(
+                [valor?.[1], valor?.[2].trim().replace(/\s+/g, " ")],
+                [classe, `${sinal} R$ 100,00`]
+            );
+            const rotulo = html.match(/class="movimentacao-direcao">([^<]+)</);
+            assert.equal(rotulo?.[1], sinal === "+" ? "Entrada" : "Saída");
+        });
+    }
+}
+
+for (const saldo of [200, 0]) {
+    test(`Extrato atualiza o saldo de R$ 100 para R$ ${saldo}`, async t => {
+        const { app, extrato, elementos } = await prepararTelas(t, []);
+        await app.carregarExtratoCompleto();
+        const saldoExibido = elementos.get("extrato-saldo-atual");
+        assert.equal(saldoExibido.textContent.replace(/\s+/g, " "), "R$ 100,00");
+        extrato.saldo = saldo;
+        if (saldo === 200) {
+            extrato.transacoes.push(lancamento("TRANSFERENCIA_RECEBIDA", "Transf. Recebida"));
+        }
+        await app.carregarExtratoCompleto();
+        assert.equal(saldoExibido.textContent.replace(/\s+/g, " "), `R$ ${saldo},00`);
+        if (saldo === 200) {
+            assert.match(elementos.get("tabela-extrato-completo").innerHTML,
+                /TRANSFERENCIA_RECEBIDA[\s\S]*valor-positivo">\s*\+ R\$\s100,00/);
+        }
+    });
+}
+
+test("tabelas mantêm a ordem mais recente primeiro e a Visão Geral mostra três lançamentos", async t => {
+    const transacoes = casos.slice(0, 4).map(([tipo, descricao], indice) =>
+        lancamento(tipo, descricao, indice + 1));
+    const { app, elementos } = await prepararTelas(t, transacoes);
+    await app.carregarExtratoCompleto();
+    const tiposExibidos = id => Array.from(
+        elementos.get(id).innerHTML.matchAll(/data-tipo="([^"]+)"/g), resultado => resultado[1]);
+    const esperados = ["SAQUE", "TRANSFERENCIA_RECEBIDA", "DEPOSITO", "ABERTURA_CONTA"];
+    assert.deepEqual(tiposExibidos("tabela-extrato-completo"), esperados);
+    assert.deepEqual(tiposExibidos("tabela-ultimas-movimentacoes"), esperados.slice(0, 3));
+});
+
+async function prepararTrocaDeConta(t) {
+    const a = { cpf: "00000000001", titular: "Conta A", tipo: "CORRENTE", saldo: 100 };
+    const b = { cpf: "00000000002", titular: "Conta B", tipo: "POUPANCA", saldo: 200 };
+    const extrato = conta => ({
+        ...conta,
+        endereco: { logradouro: `Rua ${conta.titular}`, bairro: "Centro" },
+        transacoes: [lancamento("DEPOSITO", `Depósito ${conta.titular}`)]
+    });
+    const pendencias = new Map();
+    let toasts = 0;
+    const { app, elemento } = await prepararApp(t, async (caminho, opcoes) => {
+        const cpf = atob(opcoes.headers.Authorization.slice(6)).split(":")[0];
+        const chave = `${cpf} ${caminho}`;
+        const pendencia = pendencias.get(chave);
+        if (pendencia) {
+            pendencias.delete(chave);
+            pendencia.iniciar();
+            return pendencia.resposta;
+        }
+        const conta = cpf === a.cpf ? a : b;
+        return Response.json(caminho === "/contas/me" ? conta : extrato(conta));
+    }, () => toasts++);
+    app.configurarNavegacaoAuth();
+    app.configurarFormularios();
+    return {
+        a, b, extrato, app, elemento, totalToasts: () => toasts,
+        sair: () => elemento("btn-logout").disparar("click"),
+        entrar(conta) {
+            elemento("login-usuario").value = conta.cpf;
+            elemento("login-senha").value = "teste";
+            return elemento("form-login").disparar("submit");
+        },
+        adiar(conta, caminho) {
+            const inicio = Promise.withResolvers();
+            const resposta = Promise.withResolvers();
+            pendencias.set(`${conta.cpf} ${caminho}`, {
+                iniciar: inicio.resolve, resposta: resposta.promise
+            });
+            return { iniciou: inicio.promise, responder: resposta.resolve };
+        }
+    };
+}
+
+const concluirAtualizacoes = () => new Promise(resolve => setImmediate(resolve));
+
+for (const caminho of ["/contas/me", "/contas/me/extrato"]) {
+    test(`Visão Geral ignora resposta antiga de ${caminho} após logout e login de B`, async t => {
+        const { a, b, app, extrato, elemento, entrar, sair, adiar } = await prepararTrocaDeConta(t);
+        if (caminho === "/contas/me") await entrar(a);
+        const antiga = adiar(a, caminho);
+        const carregarA = caminho === "/contas/me" ? app.carregarDadosContaCliente() : entrar(a);
+        await antiga.iniciou;
+        sair();
+        await entrar(b);
+        await concluirAtualizacoes();
+        assert.match(elemento("tabela-ultimas-movimentacoes").innerHTML, /Depósito Conta B/);
+        antiga.responder(Response.json(caminho === "/contas/me" ? a : extrato(a)));
+        await carregarA;
+        await concluirAtualizacoes();
+        assert.equal(elemento("user-nome").textContent, b.titular);
+        assert.equal(elemento("card-saldo").textContent.replace(/\s+/g, " "), "R$ 200,00");
+        assert.match(elemento("card-endereco-rua").textContent, /Rua Conta B/);
+        assert.match(elemento("tabela-ultimas-movimentacoes").innerHTML, /Depósito Conta B/);
+        assert.equal(app.dadosContaAtual.cpf, b.cpf);
+    });
+}
+
+test("Visão Geral limpa dados de A enquanto o extrato de B demora ou falha", async t => {
+    const { a, b, elemento, entrar, sair, adiar } = await prepararTrocaDeConta(t);
+    await entrar(a);
+    await concluirAtualizacoes();
+    assert.match(elemento("tabela-ultimas-movimentacoes").innerHTML, /Depósito Conta A/);
+    sair();
+    const pendente = adiar(b, "/contas/me/extrato");
+    await entrar(b);
+    await pendente.iniciou;
+    const verificar = () => {
+        assert.doesNotMatch(elemento("card-endereco-rua").textContent, /Conta A/);
+        assert.doesNotMatch(elemento("tabela-ultimas-movimentacoes").innerHTML, /Conta A/);
+    };
+    try {
+        verificar();
+    } finally {
+        pendente.responder(Response.json({ detail: "Falha simulada" }, { status: 503 }));
+        await concluirAtualizacoes();
+    }
+    verificar();
+});
+
+test("Visão Geral descarta erro de carregamento substituído sem mostrar toast", async t => {
+    const { a, app, entrar, adiar, totalToasts } = await prepararTrocaDeConta(t);
+    await entrar(a);
+    await concluirAtualizacoes();
+    const antiga = adiar(a, "/contas/me");
+    const carregarA = app.carregarDadosContaCliente();
+    await antiga.iniciou;
+    await app.carregarDadosContaCliente();
+    const antes = totalToasts();
+    antiga.responder(Response.json({ detail: "Falha simulada" }, { status: 503 }));
+    await carregarA;
+    assert.equal(totalToasts(), antes);
+});
+
+test("Uma resposta 401 da Visão Geral de A não encerra a sessão de B", async t => {
+    const { a, b, app, entrar, sair, adiar, totalToasts } = await prepararTrocaDeConta(t);
+    const antiga = adiar(a, "/contas/me/extrato");
+    await entrar(a);
+    await antiga.iniciou;
+    sair();
+    await entrar(b);
+    await concluirAtualizacoes();
+    const antes = totalToasts();
+    antiga.responder(new Response(null, { status: 401 }));
+    await concluirAtualizacoes();
+    assert.equal(app.estaAutenticado(), true);
+    assert.equal(totalToasts(), antes);
+});
+
+test("Extrato mantém a mensagem quando não há lançamentos", async t => {
+    const { app, elementos } = await prepararTelas(t, []);
+    await app.carregarExtratoCompleto();
+    assert.match(elementos.get("tabela-extrato-completo").innerHTML,
+        /Nenhum lançamento encontrado para esta conta\./);
+});
+
+test("Extrato anuncia a atualização e ignora novo acionamento até receber a resposta", async t => {
+    const { app, extrato, elementos } = await prepararTelas(t, []);
+    let responder;
+    const resposta = new Promise(resolve => { responder = resolve; });
+    const requisitar = t.mock.method(globalThis, "fetch", () => resposta);
+    const primeiraConsulta = app.carregarExtratoCompleto();
+    const botao = elementos.get("btn-atualizar-extrato");
+    const status = elementos.get("extrato-status");
+    try {
+        assert.equal(botao?.getAttribute("aria-disabled"), "true");
+        assert.equal(status?.textContent, "Atualizando extrato…");
+        await app.carregarExtratoCompleto();
+        assert.equal(requisitar.mock.callCount(), 1);
+    } finally {
+        responder(Response.json(extrato));
+        await primeiraConsulta;
+    }
+    assert.equal(botao.getAttribute("aria-disabled"), "false");
+    assert.equal(status.textContent, "Extrato atualizado.");
+});

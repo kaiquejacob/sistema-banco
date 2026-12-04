@@ -4,6 +4,8 @@ import { mostrarToast, formatarMoeda, formatarData, formatarCpf, formatarCep } f
 // Estado da Aplicação
 let dadosContaAtual = null;
 let perfilAdmin = false;
+let consultaDashboard = null;
+let consultaExtrato = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     configurarNavegacaoAuth();
@@ -42,9 +44,20 @@ function configurarNavegacaoAuth() {
 
     document.getElementById("btn-logout").addEventListener("click", () => {
         limparCredenciais();
+        consultaDashboard?.abort();
+        consultaDashboard = null;
+        consultaExtrato?.abort();
+        consultaExtrato = null;
         dadosContaAtual = null;
         perfilAdmin = false;
         document.getElementById("tela-app").style.display = "none";
+        atualizarCardsDashboard(null);
+        renderizarTabelaUltimasMovimentacoes([]);
+        document.getElementById("extrato-saldo-atual").textContent = "—";
+        document.getElementById("tabela-extrato-completo").innerHTML = "";
+        document.getElementById("extrato-status").textContent = "";
+        document.getElementById("btn-atualizar-extrato").setAttribute("aria-disabled", "false");
+        document.getElementById("toast-container")?.replaceChildren();
         document.getElementById("tela-auth").style.display = "flex";
         document.getElementById("form-login").reset();
         mostrarToast("Sessão finalizada com segurança.", "info");
@@ -83,22 +96,40 @@ function alternarParaApp(ehAdmin) {
    ========================================================================== */
 
 function configurarNavegacaoSidebar() {
+    const botaoMenu = document.getElementById("btn-menu");
+    const menu = document.getElementById("menu-bancario");
+    const definirMenuAberto = aberto => {
+        botaoMenu.setAttribute("aria-expanded", String(aberto));
+        menu.classList.toggle("aberto", aberto);
+    };
+    botaoMenu.addEventListener("click", () => {
+        definirMenuAberto(botaoMenu.getAttribute("aria-expanded") !== "true");
+    });
+    document.querySelector(".sidebar").addEventListener("keydown", evento => {
+        if (evento.key === "Escape" && botaoMenu.offsetWidth && menu.classList.contains("aberto")) {
+            definirMenuAberto(false);
+            botaoMenu.focus();
+        }
+    });
+    document.getElementById("btn-logout").addEventListener("click", () => definirMenuAberto(false));
+
     const navItems = document.querySelectorAll(".sidebar-nav .nav-item");
 
     navItems.forEach(item => {
         item.addEventListener("click", () => {
             const secaoId = item.getAttribute("data-secao");
             const titulo = item.querySelector(".nav-icon + span")?.textContent || item.textContent.trim();
-            ativarSecao(secaoId, titulo);
+            definirMenuAberto(false);
+            ativarSecao(secaoId, titulo, true);
         });
     });
 
     document.getElementById("btn-ir-extrato")?.addEventListener("click", () => {
-        ativarSecao("secao-extrato", "Extrato de Conta");
+        ativarSecao("secao-extrato", "Extrato", true);
     });
 
     document.getElementById("btn-atualizar-extrato")?.addEventListener("click", () => {
-        carregarExtratoCompleto();
+        carregarExtratoCompleto({ manterHistorico: true });
     });
 
     document.getElementById("btn-atualizar-admin")?.addEventListener("click", () => {
@@ -108,23 +139,22 @@ function configurarNavegacaoSidebar() {
 
 function configurarAtalhosDashboard() {
     document.getElementById("atalho-pix")?.addEventListener("click", () => {
-        ativarSecao("secao-transferir", "Transferência Pix");
+        ativarSecao("secao-transferir", "Transferência Pix", true);
     });
     document.getElementById("atalho-saque")?.addEventListener("click", () => {
-        ativarSecao("secao-saque", "Saque em Conta");
+        ativarSecao("secao-saque", "Saque em Conta", true);
     });
     document.getElementById("atalho-deposito")?.addEventListener("click", () => {
-        ativarSecao("secao-deposito", "Depósito em Conta");
+        ativarSecao("secao-deposito", "Depósito em Conta", true);
     });
 }
 
-function ativarSecao(secaoId, titulo) {
+function ativarSecao(secaoId, titulo, moverFoco = false) {
     document.querySelectorAll(".sidebar-nav .nav-item").forEach(btn => {
-        if (btn.getAttribute("data-secao") === secaoId) {
-            btn.classList.add("ativo");
-        } else {
-            btn.classList.remove("ativo");
-        }
+        const ativo = btn.getAttribute("data-secao") === secaoId;
+        btn.classList.toggle("ativo", ativo);
+        if (ativo) btn.setAttribute("aria-current", "page");
+        else btn.removeAttribute("aria-current");
     });
 
     document.querySelectorAll(".secao-conteudo").forEach(secao => {
@@ -137,7 +167,9 @@ function ativarSecao(secaoId, titulo) {
     }
 
     if (titulo) {
-        document.getElementById("topbar-titulo").textContent = titulo;
+        const tituloPagina = document.getElementById("topbar-titulo");
+        tituloPagina.textContent = titulo;
+        if (moverFoco) tituloPagina.focus();
     }
 
     if (secaoId === "secao-extrato" && !perfilAdmin) {
@@ -318,19 +350,32 @@ function configurarFormularios() {
    ========================================================================== */
 
 async function carregarDadosContaCliente() {
+    consultaDashboard?.abort();
+    const consulta = new AbortController();
+    consultaDashboard = consulta;
+    const { signal } = consulta;
+
     try {
-        const conta = await apiFetch("/contas/me");
+        const conta = await apiFetch("/contas/me", { signal });
+        if (signal.aborted) return;
         dadosContaAtual = conta;
         atualizarCardsDashboard(conta);
 
-        const extrato = await apiFetch("/contas/me/extrato");
+        const extrato = await apiFetch("/contas/me/extrato", { signal });
+        if (signal.aborted) return;
         if (extrato.endereco) {
             dadosContaAtual.endereco = extrato.endereco;
             atualizarEnderecoDashboard(extrato.endereco);
         }
         renderizarTabelaUltimasMovimentacoes(extrato.transacoes || []);
     } catch (erro) {
-        mostrarToast(erro.message, "erro", "Erro ao carregar dados da conta");
+        if (!signal.aborted) {
+            mostrarToast(erro.message, "erro", "Erro ao carregar dados da conta");
+        }
+    } finally {
+        if (consultaDashboard === consulta) {
+            consultaDashboard = null;
+        }
     }
 }
 
@@ -341,20 +386,14 @@ function nomeLegivelTipoConta(tipo) {
 }
 
 function atualizarCardsDashboard(conta) {
-    document.getElementById("user-nome").textContent = conta.titular;
-    document.getElementById("user-detalhe").textContent = `CPF: ${formatarCpf(conta.cpf)}`;
-    const dashboardNome = document.getElementById("dashboard-nome");
-    if (dashboardNome) {
-        dashboardNome.textContent = conta.titular.split(" ")[0];
-    }
+    const cpf = formatarCpf(conta?.cpf);
+    document.getElementById("user-nome").textContent = conta?.titular ?? "Carregando…";
+    document.getElementById("user-detalhe").textContent = cpf ? `CPF: ${cpf}` : "";
+    document.getElementById("card-saldo").textContent = conta ? formatarMoeda(conta.saldo) : "—";
+    document.getElementById("card-tipo-conta").textContent = conta ? nomeLegivelTipoConta(conta.tipo) : "—";
+    document.getElementById("card-cpf-titular").textContent = cpf || "—";
 
-    document.getElementById("card-saldo").textContent = formatarMoeda(conta.saldo);
-    document.getElementById("card-tipo-conta").textContent = nomeLegivelTipoConta(conta.tipo);
-    document.getElementById("card-cpf-titular").textContent = formatarCpf(conta.cpf);
-
-    if (conta.endereco) {
-        atualizarEnderecoDashboard(conta.endereco);
-    }
+    atualizarEnderecoDashboard(conta?.endereco);
 }
 
 function atualizarEnderecoDashboard(endereco) {
@@ -366,8 +405,30 @@ function atualizarEnderecoDashboard(endereco) {
         elCidade.textContent = `${endereco.cidade || ""} / ${endereco.estado || ""} • CEP ${formatarCep(endereco.cep)}`;
     } else {
         elRua.textContent = "Endereço não cadastrado";
-        elCidade.textContent = "-";
+        elCidade.textContent = "";
     }
+}
+
+function ehLancamentoDeEntrada(tipo) {
+    return tipo === "ABERTURA_CONTA" || tipo === "DEPOSITO" || tipo === "TRANSFERENCIA_RECEBIDA";
+}
+
+function renderizarLinhaMovimentacao(transacao) {
+    const entrada = ehLancamentoDeEntrada(transacao.tipo);
+    const data = formatarData(transacao.dataHora || transacao.momento);
+    return `
+        <tr data-tipo="${transacao.tipo}">
+            <td>
+                <span class="movimentacao-descricao">${transacao.descricao || transacao.detalhes || "Lançamento em conta"}</span>
+                <span class="movimentacao-direcao">${entrada ? "Entrada" : "Saída"}</span>
+                <span class="movimentacao-data-compacta">${data}</span>
+            </td>
+            <td class="movimentacao-data">${data}</td>
+            <td class="${entrada ? 'valor-positivo' : 'valor-negativo'}">
+                ${entrada ? "+" : "-"} ${formatarMoeda(Math.abs(transacao.valor))}
+            </td>
+        </tr>
+    `;
 }
 
 function renderizarTabelaUltimasMovimentacoes(transacoes) {
@@ -377,38 +438,36 @@ function renderizarTabelaUltimasMovimentacoes(transacoes) {
     if (!transacoes || transacoes.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 20px;">Nenhum lançamento recente registrado.</td>
+                <td colspan="3" class="movimentacoes-vazio">Nenhum lançamento recente registrado.</td>
             </tr>
         `;
         return;
     }
 
-    // Apenas os últimos 3 lançamentos na home para não roubar o papel do extrato
-    const ultimas = [...transacoes].reverse().slice(0, 3);
-
-    tbody.innerHTML = ultimas.map(t => {
-        const ehPositivo = t.tipo === "DEPOSITO" || (t.tipo === "TRANSFERENCIA" && t.valor > 0);
-
-        return `
-            <tr>
-                <td>${formatarData(t.dataHora || t.momento)}</td>
-                <td><span class="tag-tipo">${t.tipo}</span></td>
-                <td>${t.descricao || t.detalhes || "Lançamento em conta"}</td>
-                <td style="text-align: right;" class="${ehPositivo ? 'valor-positivo' : 'valor-negativo'}">
-                    ${ehPositivo ? "+" : "-"} ${formatarMoeda(Math.abs(t.valor))}
-                </td>
-            </tr>
-        `;
-    }).join("");
+    tbody.innerHTML = [...transacoes].reverse().slice(0, 3).map(renderizarLinhaMovimentacao).join("");
 }
 
-async function carregarExtratoCompleto() {
+async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
+    if (consultaExtrato) return;
+
     const tbody = document.getElementById("tabela-extrato-completo");
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 32px;">Carregando extrato...</td></tr>`;
+    const saldo = document.getElementById("extrato-saldo-atual");
+    const botao = document.getElementById("btn-atualizar-extrato");
+    const status = document.getElementById("extrato-status");
+    const consulta = new AbortController();
+    consultaExtrato = consulta;
+    botao.setAttribute("aria-disabled", "true");
+    status.setAttribute("data-estado", "carregando");
+    status.textContent = "Atualizando extrato…";
+    if (!manterHistorico) {
+        saldo.textContent = "—";
+        tbody.innerHTML = "";
+    }
 
     try {
-        const extrato = await apiFetch("/contas/me/extrato");
-        document.getElementById("extrato-saldo-atual").textContent = formatarMoeda(extrato.saldoAtual ?? dadosContaAtual?.saldo);
+        const extrato = await apiFetch("/contas/me/extrato", { signal: consulta.signal });
+        if (consulta.signal.aborted) return;
+        saldo.textContent = formatarMoeda(extrato.saldo);
 
         if (extrato.endereco && (!dadosContaAtual || !dadosContaAtual.endereco)) {
             if (dadosContaAtual) dadosContaAtual.endereco = extrato.endereco;
@@ -416,27 +475,21 @@ async function carregarExtratoCompleto() {
         }
 
         const transacoes = extrato.transacoes || [];
-        if (transacoes.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 32px;">Nenhum lançamento encontrado para esta conta.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = [...transacoes].reverse().map(t => {
-            const ehPositivo = t.tipo === "DEPOSITO" || (t.tipo === "TRANSFERENCIA" && t.valor > 0);
-
-            return `
-                <tr>
-                    <td>${formatarData(t.dataHora || t.momento)}</td>
-                    <td><span class="tag-tipo">${t.tipo}</span></td>
-                    <td>${t.descricao || t.detalhes || "Lançamento em conta"}</td>
-                    <td style="text-align: right;" class="${ehPositivo ? 'valor-positivo' : 'valor-negativo'}">
-                        ${ehPositivo ? "+" : "-"} ${formatarMoeda(Math.abs(t.valor))}
-                    </td>
-                </tr>
-            `;
-        }).join("");
+        tbody.innerHTML = transacoes.length
+            ? [...transacoes].reverse().map(renderizarLinhaMovimentacao).join("")
+            : '<tr><td colspan="3" class="movimentacoes-vazio">Nenhum lançamento encontrado para esta conta.</td></tr>';
+        status.textContent = "Extrato atualizado.";
+        status.setAttribute("data-estado", "pronto");
     } catch (erro) {
-        mostrarToast(erro.message, "erro", "Erro ao consultar extrato");
+        if (!consulta.signal.aborted) {
+            status.textContent = erro.message;
+            status.setAttribute("data-estado", "erro");
+        }
+    } finally {
+        if (consultaExtrato === consulta) {
+            consultaExtrato = null;
+            botao.setAttribute("aria-disabled", "false");
+        }
     }
 }
 
@@ -446,14 +499,14 @@ async function carregarExtratoCompleto() {
 
 async function carregarContasAdmin() {
     const tbody = document.getElementById("tabela-admin-contas");
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px;">Consultando carteira...</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Consultando carteira...</td></tr>';
 
     try {
         const pagina = await apiFetch("/contas?pagina=0&tamanho=50");
         const contas = pagina.itens || pagina.content || [];
 
         if (contas.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px;">Nenhuma conta localizada na base.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Nenhuma conta localizada na base.</td></tr>';
             return;
         }
 
@@ -463,7 +516,7 @@ async function carregarContasAdmin() {
                 <td>${formatarCpf(c.cpf)}</td>
                 <td><span class="tag-tipo">${c.tipo}</span></td>
                 <td>${c.endereco ? `${c.endereco.cidade || c.endereco.localidade || ""}/${c.endereco.estado || c.endereco.uf || ""}` : "-"}</td>
-                <td style="text-align: right; font-weight: 700; color: #FFFFFF;">${formatarMoeda(c.saldo)}</td>
+                <td class="saldo-admin">${formatarMoeda(c.saldo)}</td>
                 <td style="text-align: center;">
                     <div style="display: flex; gap: 6px; justify-content: center;">
                         <button class="btn btn-secondary btn-sm btn-taxa" data-cpf="${c.cpf}">Tarifar</button>
@@ -502,6 +555,7 @@ async function carregarContasAdmin() {
         });
 
     } catch (erro) {
+        tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Não foi possível carregar a carteira.</td></tr>';
         mostrarToast(erro.message, "erro", "Erro no Módulo de Gestão");
     }
 }
