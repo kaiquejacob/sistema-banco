@@ -60,6 +60,8 @@ public class SecurityConfig {
                                 "/js/**",
                                 "/assets/**"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                                .hasAnyRole("ADMIN", CredencialDeColeta.PAPEL)
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/contas").hasRole("ADMIN")
                         .requestMatchers("/contas/admin/**").hasRole("ADMIN")

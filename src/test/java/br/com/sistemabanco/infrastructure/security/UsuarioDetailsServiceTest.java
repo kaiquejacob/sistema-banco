@@ -21,6 +21,9 @@ class UsuarioDetailsServiceTest {
     @Mock
     private UsuarioJpaRepository usuarioRepository;
 
+    @Mock
+    private CredencialDeColeta credencialDeColeta;
+
     @InjectMocks
     private UsuarioDetailsService service;
 
