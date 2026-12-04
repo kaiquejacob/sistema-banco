@@ -16,6 +16,22 @@ services:
       timeout: 5s
       retries: 10
 
+  postgres:
+    image: postgres:18.3
+    environment:
+      POSTGRES_DB: banco_db
+      POSTGRES_USER: ${POSTGRES_USER:-banco}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   prometheus:
     image: prom/prometheus:v3.7.3
     container_name: sistema-banco-prometheus
@@ -43,4 +59,5 @@ secrets:
 
 volumes:
   mysql_data:
+  postgres_data:
   grafana-data:

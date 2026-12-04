@@ -5,7 +5,7 @@
 <h1>SISTEMA DE BANCO</h1>
 
 <p>
-  <strong>KAIQUE JACOB</strong> · Java 25 · Spring Boot 4 · Spring Security · MySQL · Docker
+  <strong>KAIQUE JACOB</strong> · Java 25 · Spring Boot 4 · Spring Security · PostgreSQL · Docker
 </p>
 
 </div>
@@ -18,7 +18,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot%204-0B0F14?style=for-the-badge)
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-0B0F14?style=for-the-badge)
 ![Spring Data JPA](https://img.shields.io/badge/Spring%20Data%20JPA-0B0F14?style=for-the-badge)
-![MySQL](https://img.shields.io/badge/MySQL-0B0F14?style=for-the-badge)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-0B0F14?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-0B0F14?style=for-the-badge)
 ![Prometheus](https://img.shields.io/badge/Prometheus-0B0F14?style=for-the-badge)
 ![Grafana](https://img.shields.io/badge/Grafana-0B0F14?style=for-the-badge)
@@ -27,7 +27,7 @@
 
 ## `SOBRE`
 
-API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**, **Spring Security**, **Spring Data JPA** e **MySQL**.
+API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**, **Spring Security**, **Spring Data JPA** e **PostgreSQL**.
 
 O sistema oferece:
 
@@ -41,7 +41,7 @@ O sistema oferece:
 - 📈 **Observabilidade** com Actuator, Prometheus e Grafana.
 - 📘 **Documentação interativa** com OpenAPI e Swagger UI.
 
-Os dados são persistidos em **MySQL**, estruturados sob princípios de **Domain-Driven Design (DDD)**, **Clean Architecture** e **Ports & Adapters**.
+Os dados são persistidos em **PostgreSQL**, estruturados sob princípios de **Domain-Driven Design (DDD)**, **Clean Architecture** e **Ports & Adapters**.
 
 ---
 
@@ -74,7 +74,7 @@ Os dados são persistidos em **MySQL**, estruturados sob princípios de **Domain
                                       ▼
                  ┌──────────────────────────────────────────┐
                  │             INFRASTRUCTURE               │
-                 │  JPA/MySQL · ViaCEP · Security · Docs    │
+                 │  JPA/PostgreSQL · ViaCEP · Security · Docs    │
                  └──────────────────────────────────────────┘
 ```
 
@@ -90,7 +90,7 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 [✓] Domínio rico com ContaBancaria, ContaCorrente, Poupança e Investimento
 [✓] Padrão Factory para criação de contas
 [✓] Ports & Adapters com ContaDAO e CredencialDAO
-[✓] Persistência com Spring Data JPA, Hibernate e MySQL
+[✓] Persistência com Spring Data JPA, Hibernate e PostgreSQL
 [✓] Controle de concorrência com lock otimista (@Version)
 [✓] Transações com Spring @Transactional
 [✓] Autenticação e autorização com Spring Security
@@ -210,7 +210,9 @@ Forneça as variáveis ao Compose e ao processo que executa a aplicação, confo
 
 | Variável | Uso | Exemplo fictício |
 |---|---|---|
-| `DB_PASSWORD` | Senha do MySQL usada pelo Compose, pela API e pela conexão do IntelliJ | `<senha-local-mysql>` |
+| `POSTGRES_PASSWORD` | Senha do PostgreSQL usada pelo Compose, pela API e pelo IntelliJ | `<senha-local-postgresql>` |
+| `POSTGRES_USER` | Usuário local do PostgreSQL, com padrão `banco` | `banco` |
+| `DB_PASSWORD` | Senha do serviço MySQL legado | `<senha-local-mysql>` |
 | `GRAFANA_PASSWORD` | Senha inicial do administrador do Grafana | `<senha-local-grafana>` |
 | `ADMIN_PASSWORD` | Senha inicial do usuário `admin` do Sistema Banco, com pelo menos 8 caracteres e até 72 bytes em UTF-8 | `<senha-local-admin-banco>` |
 | `PROMETHEUS_PASSWORD_FILE` | Caminho de um arquivo fora do repositório, com a senha exclusiva do usuário `prometheus` (até 72 bytes em UTF-8) | `C:/Users/SeuUsuario/.sistema-banco/prometheus-password.txt` |
@@ -223,7 +225,8 @@ function Ler-SegredoLocal($mensagem) {
     [System.Net.NetworkCredential]::new('', $valor).Password
 }
 
-$env:DB_PASSWORD = Ler-SegredoLocal 'Senha do MySQL'
+$env:POSTGRES_PASSWORD = Ler-SegredoLocal 'Senha do PostgreSQL'
+$env:DB_PASSWORD = Ler-SegredoLocal 'Senha atual do MySQL legado'
 $env:GRAFANA_PASSWORD = Ler-SegredoLocal 'Senha inicial do Grafana'
 $env:ADMIN_PASSWORD = Ler-SegredoLocal 'Senha inicial do administrador do Sistema Banco'
 $pastaSegredos = Join-Path $env:USERPROFILE '.sistema-banco'
@@ -240,16 +243,24 @@ A senha literal de coleta que constava no histórico de `prometheus.yml` pertenc
 
 ```powershell
 docker compose config --quiet
-docker compose up -d db prometheus grafana
+docker compose up -d --wait postgres
 ```
 
-No IntelliJ, use `127.0.0.1:3307`, banco `banco_db`, usuário `root` na instalação local padrão e a senha configurada em `DB_PASSWORD`. Se executar a aplicação pela IDE, configure `DB_PASSWORD`, `ADMIN_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` na configuração de execução. O Grafana atende em `127.0.0.1:3000`. Configure a fonte de dados Prometheus no Grafana com a URL interna `http://prometheus:9090`.
+No IntelliJ, use o driver PostgreSQL, o endereço `127.0.0.1:5432`, o banco `banco_db`, o usuário `banco` (ou `POSTGRES_USER`) e a senha de `POSTGRES_PASSWORD`. Na configuração de execução da API pela IDE, forneça as mesmas variáveis do PostgreSQL e, se usados, `ADMIN_PASSWORD` e `PROMETHEUS_PASSWORD_FILE`. O JDBC padrão aponta para esse banco. Se já existir um `DB_URL` local apontando para o MySQL, remova essa sobrescrita da execução da API ou ajuste-a para `jdbc:postgresql://127.0.0.1:5432/banco_db`.
+
+O serviço `postgres` usa PostgreSQL 18.3 e o volume `postgres_data`. O serviço MySQL legado `db`, a porta `127.0.0.1:3307`, o volume `mysql_data` e o DDL legado `schema.sql` continuam disponíveis. O Compose resolve as variáveis de todos os serviços ao ler o arquivo. Para a validação local, mantenha as variáveis do MySQL e da observabilidade disponíveis, mesmo ao subir apenas `postgres`.
+
+Para usar a observabilidade, suba os serviços `prometheus` e `grafana` com `docker compose up -d prometheus grafana`. O Grafana atende em `127.0.0.1:3000` e alcança o Prometheus pela URL interna `http://prometheus:9090`.
 
 ### 4. Executar a aplicação
 
 ```bash
 mvn spring-boot:run
 ```
+
+Na primeira execução contra um banco PostgreSQL vazio, o Flyway aplica `src/main/resources/db/migration/V1__criar_esquema_bancario.sql` e registra a versão em `flyway_schema_history`. O Hibernate valida o esquema com `ddl-auto: validate`. Ao reiniciar com o mesmo volume, o Flyway consulta o histórico e aplica apenas versões pendentes. Use um volume PostgreSQL novo para esta migração local. Para um PostgreSQL existente com tabelas criadas manualmente, compare o esquema com a V1 antes de registrar qualquer baseline.
+
+O perfil `test` continua usando H2 com `create-drop` e Flyway desativado.
 
 A interface e a API estarão disponíveis em:
 
@@ -423,7 +434,7 @@ sistema-de-banco/
 ├── docker-compose.yml
 ├── prometheus.yml
 ├── pom.xml
-├── schema.sql
+├── schema.sql                  # Esquema legado do MySQL
 └── README.md
 ```
 
@@ -464,7 +475,7 @@ docker compose exec -T prometheus wget -qO- http://127.0.0.1:9090/api/v1/targets
 Language  : JAVA 25
 Framework : SPRING BOOT 4
 Security  : SPRING SECURITY + HTTP BASIC + BCRYPT
-Database  : MYSQL + SPRING DATA JPA
+Database  : POSTGRESQL + FLYWAY + SPRING DATA JPA
 Frontend  : HTML + CSS + JAVASCRIPT
 Docs      : SPRINGDOC OPENAPI + SWAGGER UI
 Metrics   : ACTUATOR + MICROMETER + PROMETHEUS
@@ -485,6 +496,6 @@ STATUS    : READY_TO_BUILD
 
 ### `SYSTEM // END`
 
-**Java • Spring Boot • Spring Security • MySQL • Docker • Prometheus • Grafana**
+**Java • Spring Boot • Spring Security • PostgreSQL • Docker • Prometheus • Grafana**
 
 </div>
