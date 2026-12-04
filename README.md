@@ -369,6 +369,22 @@ Cenários cobertos:
 [✓] Integração com ViaCEP
 ```
 
+### Integração com PostgreSQL descartável
+
+A execução padrão com `mvn -B test` mantém o H2 com `create-drop` e Flyway desativado. Para validar o esquema real, inicie o Docker Desktop em modo de contêineres Linux e execute:
+
+```powershell
+mvn -B '-Dtest=PostgresqlIntegracaoIT' test
+```
+
+O Testcontainers inicia PostgreSQL 18.3 em uma porta aleatória e remove o contêiner no fim. A suíte usa credenciais e dados fictícios, aplica a V1 com Flyway e inicializa o Hibernate com `ddl-auto: validate`. O comando opera no banco descartável e usa a própria conexão de teste, inclusive para o Flyway.
+
+Os testes conferem transferências com centavos e rollback após overflow no destino, saques concorrentes e nova tentativa após releitura, remoção da credencial por `CASCADE`, proteção do histórico pela chave estrangeira e desempate entre páginas do extrato e da carteira.
+
+A medição do extrato carrega 500 contas com 200 lançamentos por conta, totalizando 100.000 linhas em `transacoes`. Após `ANALYZE transacoes`, executa `EXPLAIN (ANALYZE, BUFFERS)` para um CPF, com ordenação por data e ID decrescentes, deslocamento de 20 e tamanho de página 20. O plano completo aparece na saída do teste e no relatório do Surefire.
+
+Na execução de referência com PostgreSQL 18.3 local, o plano escolheu `Index Scan Backward using idx_transacoes_cpf_data_id`, sem etapa de ordenação. A leitura percorreu 40 linhas para devolver 20, registrou 43 acertos em buffers compartilhados e teve tempo de execução de 0,107 ms. Esses números descrevem a amostra fictícia e a execução local.
+
 ---
 
 ## `ESTRUTURA DO PROJETO`
