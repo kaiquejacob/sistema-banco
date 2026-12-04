@@ -7,14 +7,41 @@ const codigoApp = await readFile(appUrl, "utf8");
 // Carrega o módulo de produção e expõe os pontos de entrada das telas ao teste.
 const moduloApp = codigoApp.replace(/from "(\.\/[^"]+)"/g,
     (_, caminho) => `from "${new URL(caminho, appUrl).href}"`)
-    + "\nexport { carregarDadosContaCliente, carregarExtratoCompleto, configurarNavegacaoAuth, configurarFormularios, dadosContaAtual, estaAutenticado };";
+    + "\nexport { alternarParaApp, ativarSecao, configurarNavegacaoSidebar, carregarDadosContaCliente, carregarExtratoCompleto, configurarNavegacaoAuth, configurarFormularios, dadosContaAtual, estaAutenticado };";
 
 async function prepararApp(t, requisitar, aoMostrarToast) {
     const elementos = new Map();
     t.mock.method(globalThis, "fetch", requisitar);
+    function criarElemento() {
+        const atributos = new Map();
+        const eventos = new Map();
+        return {
+            style: {},
+            dataset: {},
+            children: [],
+            className: "",
+            classList: { add() {}, remove() {} },
+            append(...filhos) { this.children.push(...filhos); },
+            replaceChildren(...filhos) { this.children = filhos; },
+            insertCell() {
+                const celula = criarElemento();
+                this.append(celula);
+                return celula;
+            },
+            closest(seletor) { return this.className.split(" ").includes(seletor.slice(1)) ? this : null; },
+            querySelectorAll() { return []; },
+            addEventListener: (evento, callback) => eventos.set(evento, callback),
+            disparar: (evento, dados = {}) => eventos.get(evento)({ preventDefault() {}, ...dados }),
+            reset() {},
+            setAttribute: (nome, valor) => atributos.set(nome, valor),
+            getAttribute: nome => atributos.get(nome)
+        };
+    }
     const documento = {
+        createElement: criarElemento,
         addEventListener() {},
         querySelectorAll() { return []; },
+        querySelector() { return this.getElementById("sidebar"); },
         getElementById(id) {
             if (id === "toast-container") {
                 assert.ok(aoMostrarToast, "Erro inesperado ao carregar a tela");
@@ -22,17 +49,7 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
                 return null;
             }
             if (!elementos.has(id)) {
-                const atributos = new Map();
-                const eventos = new Map();
-                elementos.set(id, {
-                    style: {},
-                    classList: { add() {}, remove() {} },
-                    addEventListener: (evento, callback) => eventos.set(evento, callback),
-                    disparar: evento => eventos.get(evento)({ preventDefault() {} }),
-                    reset() {},
-                    setAttribute: (nome, valor) => atributos.set(nome, valor),
-                    getAttribute: nome => atributos.get(nome)
-                });
+                elementos.set(id, criarElemento());
             }
             return elementos.get(id);
         }
@@ -268,4 +285,172 @@ test("Extrato anuncia a atualização e ignora novo acionamento até receber a r
     }
     assert.equal(botao.getAttribute("aria-disabled"), "false");
     assert.equal(status.textContent, "Extrato atualizado.");
+});
+
+
+function respostaCarteira(contas, pagina) {
+    return Response.json({
+        itens: contas.slice(pagina * 50, (pagina + 1) * 50),
+        pagina,
+        tamanho: 50,
+        total: contas.length,
+        totalDePaginas: Math.ceil(contas.length / 50)
+    });
+}
+
+function contasDaCarteira() {
+    return Array.from({ length: 51 }, (_, indice) => ({
+        cpf: String(indice + 1).padStart(11, "0"),
+        titular: "Titular " + (indice + 1),
+        tipo: "CORRENTE",
+        saldo: 1000 - indice
+    }));
+}
+
+test("Carteira navega entre duas páginas, bloqueia cliques duplicados e reabre na primeira", async t => {
+    const contas = contasDaCarteira();
+    const requisicoes = [];
+    const segundaPagina = Promise.withResolvers();
+    const rota = pagina => "/contas?pagina=" + pagina + "&tamanho=50";
+    const { app, elemento } = await prepararApp(t, caminho => {
+        requisicoes.push(caminho);
+        if (caminho === rota(1)) return segundaPagina.promise.then(() => respostaCarteira(contas, 1));
+        assert.equal(caminho, rota(0));
+        return Promise.resolve(respostaCarteira(contas, 0));
+    });
+    app.configurarNavegacaoSidebar();
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+
+    const anterior = elemento("btn-admin-anterior");
+    const proxima = elemento("btn-admin-proxima");
+    const indicador = elemento("admin-pagina");
+    const tbody = elemento("tabela-admin-contas");
+    assert.deepEqual(requisicoes, [rota(0)]);
+    assert.equal(indicador.textContent, "Página 1 de 2");
+    assert.equal(anterior.disabled, true);
+    assert.equal(proxima.disabled, false);
+    assert.equal(tbody.children.length, 50);
+
+    proxima.disparar("click");
+    proxima.disparar("click");
+    elemento("btn-atualizar-admin").disparar("click");
+    assert.equal(anterior.disabled, true);
+    assert.equal(proxima.disabled, true);
+    assert.equal(titularDaLinha(tbody.children.at(-1)), "Titular 50");
+    assert.deepEqual(requisicoes, [rota(0), rota(1)]);
+
+    segundaPagina.resolve();
+    await concluirAtualizacoes();
+    assert.equal(indicador.textContent, "Página 2 de 2");
+    assert.equal(anterior.disabled, false);
+    assert.equal(proxima.disabled, true);
+    assert.equal(titularDaLinha(tbody.children[0]), "Titular 51");
+    assert.equal(tbody.children.length, 1);
+
+    anterior.disparar("click");
+    await concluirAtualizacoes();
+    assert.equal(indicador.textContent, "Página 1 de 2");
+    assert.deepEqual(requisicoes, [rota(0), rota(1), rota(0)]);
+
+    proxima.disparar("click");
+    await concluirAtualizacoes();
+    app.ativarSecao("secao-dashboard");
+    app.ativarSecao("secao-admin-contas");
+    await concluirAtualizacoes();
+    assert.equal(indicador.textContent, "Página 1 de 2");
+    assert.deepEqual(requisicoes.slice(-2), [rota(1), rota(0)]);
+});
+
+test("Carteira mantém a página exibida quando a troca falha", async t => {
+    const contas = contasDaCarteira();
+    let erros = 0;
+    const { app, elemento } = await prepararApp(t, async caminho => {
+        if (caminho.includes("pagina=1")) {
+            return Response.json({ detail: "Falha ao carregar a página" }, { status: 500 });
+        }
+        return respostaCarteira(contas, 0);
+    }, () => erros++);
+    app.ativarSecao("secao-dashboard");
+    app.configurarNavegacaoSidebar();
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+
+    const tbody = elemento("tabela-admin-contas");
+    const paginaAnterior = tbody.children;
+    elemento("btn-admin-proxima").disparar("click");
+    await concluirAtualizacoes();
+
+    assert.equal(elemento("admin-pagina").textContent, "Página 1 de 2");
+    assert.equal(tbody.children, paginaAnterior);
+    assert.equal(elemento("btn-admin-anterior").disabled, true);
+    assert.equal(elemento("btn-admin-proxima").disabled, false);
+    assert.equal(erros, 1);
+});
+
+test("Carteira retorna à página anterior ao excluir o último item da última página", async t => {
+    const contas = contasDaCarteira();
+    const ultimoCpf = contas.at(-1).cpf;
+    const requisicoes = [];
+    const confirmOriginal = Object.getOwnPropertyDescriptor(globalThis, "confirm");
+    Object.defineProperty(globalThis, "confirm", { configurable: true, value: () => true });
+    t.after(() => {
+        if (confirmOriginal) Object.defineProperty(globalThis, "confirm", confirmOriginal);
+        else delete globalThis.confirm;
+    });
+    const { app, elemento } = await prepararApp(t, async (caminho, opcoes) => {
+        requisicoes.push(caminho);
+        if (opcoes.method === "DELETE") {
+            assert.equal(caminho, "/contas/admin/" + ultimoCpf);
+            contas.pop();
+            return new Response(null, { status: 204 });
+        }
+        const pagina = Number(new URLSearchParams(caminho.split("?")[1]).get("pagina"));
+        return respostaCarteira(contas, pagina);
+    }, () => {});
+    app.ativarSecao("secao-dashboard");
+    app.configurarNavegacaoSidebar();
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+    elemento("btn-admin-proxima").disparar("click");
+    await concluirAtualizacoes();
+
+    const tbody = elemento("tabela-admin-contas");
+    assert.equal(titularDaLinha(tbody.children[0]), "Titular 51");
+    const botao = tbody.children[0].children[4].children[0];
+    assert.equal(botao.dataset.cpf, ultimoCpf);
+    tbody.disparar("click", { target: botao });
+    await concluirAtualizacoes();
+
+    assert.deepEqual(requisicoes.slice(-3), [
+        "/contas/admin/" + ultimoCpf,
+        "/contas?pagina=1&tamanho=50",
+        "/contas?pagina=0&tamanho=50"
+    ]);
+    assert.equal(elemento("admin-pagina").textContent, "Página 1 de 1");
+    assert.equal(elemento("btn-admin-anterior").disabled, true);
+    assert.equal(elemento("btn-admin-proxima").disabled, true);
+    assert.equal(titularDaLinha(tbody.children.at(-1)), "Titular 50");
+    assert.ok(tbody.children.every(linha => titularDaLinha(linha) !== "Titular 51"));
+});
+
+
+function titularDaLinha(linha) {
+    return linha.children[0].children[0].textContent;
+}
+
+test("Carteira insere o nome do titular literalmente como texto", async t => {
+    const titular = "Ana <Silva> & Reis";
+    const [conta] = contasDaCarteira();
+    const { app, elemento } = await prepararApp(t, async () =>
+        respostaCarteira([{ ...conta, titular }], 0), () => {});
+    app.ativarSecao("secao-dashboard");
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+
+    const tbody = elemento("tabela-admin-contas");
+    assert.equal(tbody.children.length, 1);
+    const nome = tbody.children[0].children[0].children[0];
+    assert.equal(nome.textContent, titular);
+    assert.equal(nome.children.length, 0);
 });
