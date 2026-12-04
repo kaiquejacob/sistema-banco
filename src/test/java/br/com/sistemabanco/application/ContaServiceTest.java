@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -34,7 +33,6 @@ class ContaServiceTest {
     @Mock
     private RegistroDeConta registroDeConta;
 
-    @InjectMocks
     private ContaService contaService;
 
     @Captor
@@ -48,6 +46,7 @@ class ContaServiceTest {
 
     @BeforeEach
     void setUp() {
+        contaService = new ContaService(contaDAO, cepService, registroDeConta, true);
         Endereco endereco = new Endereco("01001-000", "Praça da Sé", "Lado ímpar", "Sé",  "SP");
         contaOrigem = new ContaCorrente("João Silva", new BigDecimal("1000.00"), "12345678909", "joao@email.com", endereco);
         contaDestino = new ContaCorrente("Maria Souza", new BigDecimal("500.00"), "98765432100", "maria@email.com", endereco);

@@ -1,6 +1,7 @@
 package br.com.sistemabanco.presentation.handler;
 
 import br.com.sistemabanco.application.ContaService;
+import br.com.sistemabanco.infrastructure.security.ConfirmacaoDeSenha;
 import br.com.sistemabanco.presentation.controller.ContaController;
 import br.com.sistemabanco.presentation.controller.TransferenciaController;
 import br.com.sistemabanco.domain.exception.ConflitoConcorrenciaException;
@@ -32,6 +33,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -63,10 +65,11 @@ class RestExceptionHandlerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
 
+        ConfirmacaoDeSenha confirmacaoDeSenha = mock(ConfirmacaoDeSenha.class);
         mockMvc = MockMvcBuilders
                 .standaloneSetup(
-                        new ContaController(contaService),
-                        new TransferenciaController(contaService))
+                        new ContaController(contaService, confirmacaoDeSenha),
+                        new TransferenciaController(contaService, confirmacaoDeSenha))
                 .setControllerAdvice(new RestExceptionHandler())
                 .setValidator(validator)
                 .build();
@@ -195,7 +198,7 @@ class RestExceptionHandlerTest {
                         .principal(CLIENTE)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"cpfDestino":"11144477735","valor":10.00}
+                                {"cpfDestino":"11144477735","valor":10.00,"senha":"confirmacao-teste"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(not(containsString("deadlock"))));
@@ -211,7 +214,7 @@ class RestExceptionHandlerTest {
         mockMvc.perform(post("/contas/me/saques")
                         .principal(CLIENTE)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"valor\":50.00}"))
+                        .content("{\"valor\":50.00,\"senha\":\"confirmacao-teste\"}"))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.title").value("Operação não permitida"));
     }

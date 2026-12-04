@@ -19,6 +19,11 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
             AuthenticationException authException
     ) throws IOException {
 
+        if (authException instanceof LimiteTentativasExcedidoException limite) {
+            RespostaLimiteTentativas.escrever(response, limite);
+            return;
+        }
+
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");

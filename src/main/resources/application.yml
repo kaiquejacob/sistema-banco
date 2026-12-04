@@ -1,10 +1,17 @@
+banco:
+  saldo-simulado:
+    habilitado: false
+
+server:
+  forward-headers-strategy: none
+
 spring:
   application:
     name: sistema-de-banco
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3307/banco_db}
     username: ${DB_USER:root}
-    password: ${DB_PASSWORD:root}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -17,15 +24,20 @@ management:
         include: health,info,metrics,prometheus
   endpoint:
     health:
-      show-details: when-authorized
+      show-details: never
+      show-components: never
+      probes:
+        enabled: false
   metrics:
     tags:
       application: sistema-de-banco
 
 springdoc:
   api-docs:
+    enabled: false
     path: /v3/api-docs
   swagger-ui:
+    enabled: false
     path: /swagger-ui.html
     operations-sorter: method
 
@@ -36,3 +48,4 @@ viacep:
 
 seguranca:
   admin-password: ${ADMIN_PASSWORD:}
+  prometheus-password-file: ${PROMETHEUS_PASSWORD_FILE:}

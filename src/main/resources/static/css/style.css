@@ -1635,3 +1635,32 @@ td.movimentacoes-vazio {
         transition: none;
     }
 }
+
+.confirmacao-operacao {
+    width: min(26rem, calc(100% - 2rem));
+    margin: auto;
+    padding: 1.5rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+}
+
+.confirmacao-operacao::backdrop {
+    background: rgb(0 0 0 / 55%);
+}
+
+.confirmacao-operacao h2 {
+    margin-bottom: .5rem;
+}
+
+.confirmacao-operacao p {
+    margin-bottom: 1.25rem;
+}
+
+.confirmacao-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .75rem;
+}

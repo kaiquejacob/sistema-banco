@@ -34,11 +34,12 @@ public record CriarContaRequest(
         @NotNull
         TipoConta tipo,
 
-        @Schema(description = "Saldo inicial da conta", example = "100.00")
+        @Schema(description = "Saldo inicial da conta. Use zero se a simulação estiver desabilitada.", example = "0.00")
         @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2)
         BigDecimal saldoInicial,
 
-        @Schema(description = "Senha de acesso, com no mínimo 8 caracteres", example = "SenhaForte#1")
+        @Schema(description = "Senha de acesso de 8 a 64 caracteres e até 72 bytes em UTF-8", format = "password",
+                accessMode = Schema.AccessMode.WRITE_ONLY)
         @NotBlank @Size(min = 8, max = 64)
         String senha
 ) {

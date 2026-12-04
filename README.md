@@ -32,7 +32,7 @@ API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**,
 O sistema oferece:
 
 - 🏦 **Cadastro de contas** corrente, poupança e investimento.
-- 💰 **Depósitos e saques** com limite diário de saque e histórico de transações.
+- 💰 **Saques** com limite diário e histórico de transações, além de depósitos simulados no perfil local.
 - 🔁 **Transferências** entre contas com débito e crédito em uma única transação.
 - 🧾 **Extrato** e consulta da própria conta por meio de rotas `/me`.
 - 🔐 **Autenticação HTTP Basic** com usuários `CLIENTE` e `ADMIN`.
@@ -114,15 +114,15 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | 🏦 **Criar conta** | `POST /contas` | Público | Cadastra conta, endereço e credencial de acesso |
 | 👤 **Minha conta** | `GET /contas/me` | `CLIENTE` | Retorna os dados da conta autenticada |
 | 📝 **Meu extrato** | `GET /contas/me/extrato` | `CLIENTE` | Retorna o histórico de transações, com limite opcional |
-| 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Realiza depósito na conta autenticada |
-| 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque na conta autenticada |
-| 🔁 **Transferir** | `POST /transferencias` | `CLIENTE` | Transfere da conta autenticada para outra conta |
+| 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Credita um depósito quando o saldo simulado está habilitado |
+| 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque após confirmar a senha atual |
+| 🔁 **Transferir** | `POST /transferencias` | `CLIENTE` | Transfere da conta autenticada após confirmar a senha atual |
 | 📊 **Listar contas** | `GET /contas` | `ADMIN` | Lista contas paginadas e ordenadas por saldo |
 | 🔍 **Buscar conta** | `GET /contas/admin/{cpf}` | `ADMIN` | Consulta uma conta pelo CPF |
 | 🧾 **Extrato por CPF** | `GET /contas/admin/{cpf}/extrato` | `ADMIN` | Consulta o extrato de qualquer conta |
 | ❌ **Remover conta** | `DELETE /contas/admin/{cpf}` | `ADMIN` | Remove uma conta sem histórico |
-| ❤️ **Health check** | `GET /actuator/health` | Público | Verifica o estado da aplicação |
-| 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN` | Expõe métricas para o Prometheus |
+| ❤️ **Health check** | `GET /actuator/health` | Público | Retorna apenas o estado da aplicação |
+| 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN`, `COLETA_METRICAS` | Expõe métricas no formato Prometheus |
 
 O limite diário é calculado pela soma dos saques do dia. A conta corrente tem limite de R$ 2.000, a poupança de R$ 1.000 e a conta investimento de R$ 5.000. Transferências ficam fora dessa soma. A franquia mensal e a tarifa automática de saque da conta corrente foram removidas.
 
@@ -180,6 +180,20 @@ A API utiliza **HTTP Basic** com sessão stateless.
 
 > **Limitação:** HTTP Basic envia credenciais em todas as requisições. Em produção, a aplicação deve ser exposta exclusivamente por HTTPS.
 
+### Limites de tentativas
+
+| Fluxo | Cota | Janela |
+| --- | --- | --- |
+| HTTP Basic (cliente e administrador) | 20 falhas por origem e 5 por identificador normalizado, em cotas independentes | 5 minutos |
+| Cadastro por `POST /contas` | 5 requisições por origem, inclusive com corpo inválido | 1 minuto |
+| Confirmação de movimentação | 5 confirmações incorretas por cliente, somadas entre saque e transferência | 5 minutos |
+
+A janela fixa começa no primeiro evento contabilizado. Autenticações válidas e confirmações corretas não consomem cota nem zeram falhas anteriores. A partir do limite, as requisições cobertas recebem `429 Too Many Requests` com `Retry-After` em segundos. Uma tentativa bloqueada não prolonga a janela. Antes do bloqueio, senha Basic incorreta e usuário inexistente recebem o mesmo `401`.
+
+A origem é o endereço remoto da conexão. Por padrão, a API ignora `Forwarded` e `X-Forwarded-For`. Atrás de um proxy nessa configuração, os usuários compartilham a cota do endereço do proxy.
+
+As cotas ficam em memória na instância, com até 10.000 chaves por cota e remoção de entradas expiradas ao consultar ou atualizar a cota. Se ela atingir a capacidade, novas chaves aguardam a próxima expiração. Reiniciar a aplicação limpa as contagens. Réplicas têm contagens independentes. Uma implantação com várias instâncias precisa de um limitador compartilhado para impor a mesma cota em todas elas.
+
 ---
 
 ## `COMO EXECUTAR`
@@ -190,25 +204,46 @@ A API utiliza **HTTP Basic** com sessão stateless.
 - **Maven 3.9+**
 - **Docker** e **Docker Compose**
 
-### 2. Subir a infraestrutura
+### 2. Configurar os segredos locais
 
-```bash
+Forneça as variáveis ao Compose e ao processo que executa a aplicação, conforme a tabela. Os exemplos são fictícios.
+
+| Variável | Uso | Exemplo fictício |
+|---|---|---|
+| `DB_PASSWORD` | Senha do MySQL usada pelo Compose, pela API e pela conexão do IntelliJ | `<senha-local-mysql>` |
+| `GRAFANA_PASSWORD` | Senha inicial do administrador do Grafana | `<senha-local-grafana>` |
+| `ADMIN_PASSWORD` | Senha inicial do usuário `admin` do Sistema Banco, com pelo menos 8 caracteres e até 72 bytes em UTF-8 | `<senha-local-admin-banco>` |
+| `PROMETHEUS_PASSWORD_FILE` | Caminho de um arquivo fora do repositório, com a senha exclusiva do usuário `prometheus` (até 72 bytes em UTF-8) | `C:/Users/SeuUsuario/.sistema-banco/prometheus-password.txt` |
+
+No PowerShell, configure o caminho e grave a senha em uma única linha, em UTF-8 sem BOM. Os comandos solicitam as senhas sem incluí-las no histórico do shell.
+
+```powershell
+function Ler-SegredoLocal($mensagem) {
+    $valor = Read-Host $mensagem -AsSecureString
+    [System.Net.NetworkCredential]::new('', $valor).Password
+}
+
+$env:DB_PASSWORD = Ler-SegredoLocal 'Senha do MySQL'
+$env:GRAFANA_PASSWORD = Ler-SegredoLocal 'Senha inicial do Grafana'
+$env:ADMIN_PASSWORD = Ler-SegredoLocal 'Senha inicial do administrador do Sistema Banco'
+$pastaSegredos = Join-Path $env:USERPROFILE '.sistema-banco'
+New-Item -ItemType Directory -Force -Path $pastaSegredos | Out-Null
+$env:PROMETHEUS_PASSWORD_FILE = Join-Path $pastaSegredos 'prometheus-password.txt'
+[System.IO.File]::WriteAllText($env:PROMETHEUS_PASSWORD_FILE, (Ler-SegredoLocal 'Senha exclusiva do Prometheus'))
+```
+
+O exemplo de gravação serve para a criação inicial ou a rotação do arquivo. Restrinja o acesso ao arquivo ao usuário local e ao Docker Desktop. A aplicação lê o segredo na inicialização e mantém o hash em memória. O Compose monta o mesmo arquivo somente no contêiner do Prometheus. Depois de uma rotação, reinicie a aplicação e recrie o contêiner de coleta para aplicar o novo arquivo.
+
+A senha literal de coleta que constava no histórico de `prometheus.yml` pertencia ao usuário `admin`. Rotacione a senha do administrador do Sistema Banco em todo ambiente que tenha usado essa credencial. Se os antigos valores padrão do MySQL ou Grafana foram usados, rotacione essas senhas também. Senhas já gravadas no banco ou em volumes existentes exigem rotação no respectivo serviço. As variáveis de inicialização valem para a criação inicial.
+
+### 3. Subir a infraestrutura
+
+```powershell
+docker compose config --quiet
 docker compose up -d db prometheus grafana
 ```
 
-O MySQL será iniciado na porta `3307`, o Prometheus em `9090` e o Grafana em `3000`.
-
-### 3. Configurar a senha do administrador
-
-```bash
-# Linux/macOS
-export ADMIN_PASSWORD=SuaSenhaForte#1
-
-# Windows PowerShell
-$env:ADMIN_PASSWORD="SuaSenhaForte#1"
-```
-
-O administrador será criado automaticamente no primeiro start, caso ainda não exista.
+No IntelliJ, use `127.0.0.1:3307`, banco `banco_db`, usuário `root` na instalação local padrão e a senha configurada em `DB_PASSWORD`. Se executar a aplicação pela IDE, configure `DB_PASSWORD`, `ADMIN_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` na configuração de execução. O Grafana atende em `127.0.0.1:3000`. Configure a fonte de dados Prometheus no Grafana com a URL interna `http://prometheus:9090`.
 
 ### 4. Executar a aplicação
 
@@ -222,7 +257,11 @@ A interface e a API estarão disponíveis em:
 http://localhost:8080
 ```
 
-### 5. Executar com Swagger
+### 5. Executar com Swagger e saldo simulado
+
+A configuração `banco.saldo-simulado.habilitado` é `false` por padrão em `application.yml`. Nesse modo, `POST /contas` aceita `saldoInicial: 0` e recusa saldo inicial positivo antes de consultar o ViaCEP ou salvar a conta e a credencial. `POST /contas/me/depositos` recusa o depósito antes de alterar o saldo ou o extrato. As duas recusas retornam `422` em `application/problem+json`, com `codigo: SALDO_SIMULADO_DESABILITADO` e uma mensagem específica para a operação.
+
+O perfil local `dev` habilita o Swagger, o OpenAPI e o saldo simulado em `application-dev.yml`. Use este perfil para testar cadastro com saldo inicial positivo e depósitos manuais. Saques, transferências e extratos funcionam nos dois modos.
 
 ```bash
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
@@ -250,43 +289,44 @@ curl -X POST http://localhost:8080/contas \
     "email": "kaique@example.com",
     "cep": "01001000",
     "tipo": "CORRENTE",
-    "saldoInicial": 1000.00,
-    "senha": "SenhaForte#1"
+    "saldoInicial": 0,
+    "senha": "<senha escolhida no cadastro>"
   }'
 ```
 
 #### 2. Consultar a própria conta
 
 ```bash
-curl -u 52998224725:SenhaForte#1 \
+curl -u 52998224725 \
   http://localhost:8080/contas/me
 ```
 
-#### 3. Realizar depósito
+#### 3. Realizar depósito simulado com o perfil local `dev`
 
 ```bash
 curl -X POST http://localhost:8080/contas/me/depositos \
-  -u 52998224725:SenhaForte#1 \
+  -u 52998224725 \
   -H "Content-Type: application/json" \
   -d '{"valor": 250.00}'
 ```
 
-#### 4. Realizar transferência
+#### 4. Confirmar saque ou transferência
 
-```bash
-curl -X POST http://localhost:8080/transferencias \
-  -u 52998224725:SenhaForte#1 \
-  -H "Content-Type: application/json" \
-  -d '{
-    "cpfDestino": "11144477735",
-    "valor": 100.00
-  }'
-```
+Na interface, revise o valor e, na transferência, o CPF de destino. Digite a senha atual do Sistema Banco para confirmar a operação.
+
+Na API, envie as credenciais HTTP Basic e um corpo JSON com estes campos obrigatórios:
+
+| Rota | Campos |
+| --- | --- |
+| `POST /contas/me/saques` | `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
+| `POST /transferencias` | `cpfDestino` (texto), `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
+
+Cadastro e confirmação aceitam senhas com até 64 caracteres e até 72 bytes em UTF-8. Caracteres multibyte ocupam mais de um byte. A API retorna `400` se a senha de confirmação estiver ausente, em branco ou acima do limite. O cadastro também retorna `400` para senha acima do limite. Falhas de autenticação HTTP Basic retornam `401`. Uma confirmação incorreta retorna `422` em `application/problem+json`, com `codigo: SENHA_CONFIRMACAO_INVALIDA`. O usuário pode corrigir a senha na interface sem entrar novamente.
 
 #### 5. Listar contas como administrador
 
 ```bash
-curl -u admin:SuaSenhaForte#1 \
+curl -u admin \
   http://localhost:8080/contas
 ```
 
@@ -393,20 +433,26 @@ sistema-de-banco/
 
 ## `OBSERVABILIDADE`
 
-A aplicação expõe métricas no formato Prometheus por meio do Actuator:
+A coleta local lê `GET /actuator/prometheus` em `host.docker.internal:8080` com o usuário `prometheus` e a senha montada em `/run/secrets/prometheus_password`. Entre as rotas protegidas, o papel `COLETA_METRICAS` dá acesso apenas a esse GET. O administrador mantém acesso aos endpoints do Actuator e às rotas de gestão. O health público retorna apenas o estado do serviço.
 
-```text
-http://localhost:8080/actuator/prometheus
+Para conferir a coleta após iniciar a API, consulte os alvos de dentro do contêiner. Após um intervalo de coleta, o alvo `sistema-de-banco` deve aparecer com `health: up`.
+
+```powershell
+docker compose exec -T prometheus wget -qO- http://127.0.0.1:9090/api/v1/targets
 ```
 
-O Prometheus coleta as métricas periodicamente e o Grafana permite visualizá-las em dashboards.
-
-| Serviço | URL |
+| Serviço | Endereço |
 |---|---|
 | Interface web e API | `http://localhost:8080` |
-| Swagger UI | `http://localhost:8080/swagger-ui.html` |
-| Prometheus | `http://localhost:9090` |
-| Grafana | `http://localhost:3000` |
+| Swagger UI (perfil `dev`) | `http://localhost:8080/swagger-ui.html` |
+| Prometheus (rede interna do Compose) | `http://prometheus:9090` |
+| Grafana (Windows) | `http://127.0.0.1:3000` |
+
+### Verificações de deploy
+
+- Confirme que a API e a coleta usam HTTPS com certificados válidos no ambiente publicado. A configuração HTTP do Prometheus deste repositório é para o fluxo local.
+- Confirme que o perfil `dev` está desativado, que o health público só expõe `status` e que a credencial de coleta recebe `403` nos endpoints protegidos de administração.
+- Confirme qual endereço o backend recebe atrás do proxy. Com `server.forward-headers-strategy: none`, a cota por origem usa o endereço da conexão e pode agrupar usuários no endereço do proxy. Se o deploy precisar do IP do cliente, restrinja o acesso direto ao backend e configure o encaminhamento apenas a partir de proxies confiáveis. Teste origens distintas e cabeçalhos enviados pelo próprio cliente.
 
 ---
 

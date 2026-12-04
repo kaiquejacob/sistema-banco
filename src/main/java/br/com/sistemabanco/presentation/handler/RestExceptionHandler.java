@@ -8,7 +8,12 @@ import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.CpfJaCadastradoException;
 import br.com.sistemabanco.domain.exception.EmailInvalidoException;
 import br.com.sistemabanco.domain.exception.SaldoInsuficienteException;
+import br.com.sistemabanco.domain.exception.SaldoSimuladoDesabilitadoException;
 import br.com.sistemabanco.domain.exception.ServicoCepException;
+import br.com.sistemabanco.domain.exception.SenhaConfirmacaoInvalidaException;
+import br.com.sistemabanco.infrastructure.security.LimiteTentativasExcedidoException;
+import br.com.sistemabanco.infrastructure.security.RespostaLimiteTentativas;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -27,6 +32,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -101,9 +107,32 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
 
     // ---- 422 ----
 
+    @ExceptionHandler(SenhaConfirmacaoInvalidaException.class)
+    public ResponseEntity<ProblemDetail> handleSenhaConfirmacaoInvalida() {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+                UNPROCESSABLE_CONTENT, "Senha de confirmação incorreta.");
+        problema.setTitle("Confirmação de senha recusada");
+        problema.setProperty("codigo", "SENHA_CONFIRMACAO_INVALIDA");
+        return ResponseEntity.status(UNPROCESSABLE_CONTENT).body(problema);
+    }
+
+    @ExceptionHandler(SaldoSimuladoDesabilitadoException.class)
+    public ResponseEntity<ProblemDetail> handleSaldoSimuladoDesabilitado(SaldoSimuladoDesabilitadoException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(UNPROCESSABLE_CONTENT, ex.getMessage());
+        problema.setTitle("Saldo simulado desabilitado");
+        problema.setProperty("codigo", "SALDO_SIMULADO_DESABILITADO");
+        return ResponseEntity.status(UNPROCESSABLE_CONTENT).body(problema);
+    }
+
     @ExceptionHandler(SaldoInsuficienteException.class)
     public ResponseEntity<ProblemDetail> handleSaldoInsuficiente(SaldoInsuficienteException ex) {
         return problema(UNPROCESSABLE_CONTENT, "Operação não permitida", ex.getMessage());
+    }
+
+    @ExceptionHandler(LimiteTentativasExcedidoException.class)
+    public void handleLimiteTentativas(LimiteTentativasExcedidoException ex, HttpServletResponse response)
+            throws IOException {
+        RespostaLimiteTentativas.escrever(response, ex);
     }
 
     // ---- 502 / 503 ----

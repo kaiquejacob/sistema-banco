@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@ActiveProfiles("test")
+@ActiveProfiles({"dev", "test"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class FluxoBancarioIntegracaoTest {
 
@@ -95,6 +95,15 @@ class FluxoBancarioIntegracaoTest {
     }
 
     @Test
+    void swaggerEDocumentacaoSaoPublicosNoPerfilDev() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").isString());
+        mvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void depositoDeveAumentarSaldoECriarTransacao() throws Exception {
         mvc.perform(post("/contas/me/depositos")
                         .with(httpBasic(CPF_DEPOSITO, SENHA))
@@ -110,7 +119,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/contas/me/saques")
                         .with(httpBasic(CPF_SAQUE, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"valor\":100.00}"))
+                        .content("{\"valor\":100.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cpf").value(CPF_SAQUE))
                 .andExpect(jsonPath("$.saldo").value(900.00));
@@ -121,7 +130,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/contas/me/saques")
                         .with(httpBasic(CPF_SAQUE, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"valor\":999999.00}"))
+                        .content("{\"valor\":999999.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 
@@ -265,7 +274,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":150.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":150.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cpf").value(CPF_ORIGEM))
                 .andExpect(jsonPath("$.saldo").value(850.00));
@@ -281,7 +290,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_ORIGEM + "\",\"valor\":10.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_ORIGEM + "\",\"valor\":10.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -290,7 +299,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":999999.00}"))
+                        .content("{\"cpfDestino\":\"" + CPF_DESTINO + "\",\"valor\":999999.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 
@@ -299,7 +308,7 @@ class FluxoBancarioIntegracaoTest {
         mvc.perform(post("/transferencias")
                         .with(httpBasic(CPF_ORIGEM, SENHA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cpfDestino\":\"00000000191\",\"valor\":10.00}"))
+                        .content("{\"cpfDestino\":\"00000000191\",\"valor\":10.00,\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isNotFound());
     }
 

@@ -1,6 +1,7 @@
 package br.com.sistemabanco.presentation.controller;
 
 import br.com.sistemabanco.application.ContaService;
+import br.com.sistemabanco.infrastructure.security.ConfirmacaoDeSenha;
 import br.com.sistemabanco.domain.model.ContaBancaria;
 import br.com.sistemabanco.domain.model.ContaCorrente;
 import br.com.sistemabanco.domain.model.Endereco;
@@ -28,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -54,10 +56,11 @@ class ContaControllerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
 
+        ConfirmacaoDeSenha confirmacaoDeSenha = mock(ConfirmacaoDeSenha.class);
         mockMvc = MockMvcBuilders
                 .standaloneSetup(
-                        new ContaController(contaService),
-                        new TransferenciaController(contaService))
+                        new ContaController(contaService, confirmacaoDeSenha),
+                        new TransferenciaController(contaService, confirmacaoDeSenha))
                 .setValidator(validator)
                 .build();
     }
@@ -173,7 +176,7 @@ class ContaControllerTest {
         mockMvc.perform(post("/contas/me/saques")
                         .principal(CLIENTE)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"valor\":20.00}"))
+                        .content("{\"valor\":20.00,\"senha\":\"confirmacao-teste\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.saldo").value(80.00));
 
@@ -203,7 +206,7 @@ class ContaControllerTest {
                         .principal(CLIENTE)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"cpfDestino":"11144477735","valor":100.00}
+                                {"cpfDestino":"11144477735","valor":100.00,"senha":"confirmacao-teste"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.saldo").value(900.00));

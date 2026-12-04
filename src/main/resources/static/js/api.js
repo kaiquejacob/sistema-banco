@@ -4,7 +4,8 @@ let credenciais = null;
 let usuarioLogado = null;
 
 export function definirCredenciais(usuario, senha) {
-    credenciais = btoa(`${usuario}:${senha}`);
+    const bytes = new TextEncoder().encode(`${usuario}:${senha}`);
+    credenciais = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
     usuarioLogado = usuario;
 }
 
@@ -52,6 +53,17 @@ export async function apiFetch(caminho, opcoes = {}) {
         const erroAuth = new Error("Credenciais inválidas ou sessão expirada. Faça login novamente.");
         erroAuth.status = 401;
         throw erroAuth;
+    }
+
+    if (resposta.status === 429) {
+        const espera = resposta.headers.get("Retry-After");
+        const segundos = Number(espera);
+        const prazo = Number.isSafeInteger(segundos) && segundos > 0
+            ? ` em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}`
+            : " mais tarde";
+        const erro = new Error(`Limite de tentativas atingido. Tente novamente${prazo}.`);
+        erro.status = 429;
+        throw erro;
     }
 
     if (!resposta.ok) {
