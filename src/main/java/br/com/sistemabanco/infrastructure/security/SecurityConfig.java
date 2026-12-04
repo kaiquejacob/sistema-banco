@@ -3,11 +3,19 @@ package br.com.sistemabanco.infrastructure.security;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.WebAuthenticationDetails;
+import org.springframework.security.web.authentication.www.BasicAuthenticationConverter;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+
+import java.time.Clock;
 
 @Configuration
 public class SecurityConfig {
@@ -24,11 +32,20 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filtrosDeSeguranca(HttpSecurity http) throws Exception {
+    public Clock relogioTentativas() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    public SecurityFilterChain filtrosDeSeguranca(
+            HttpSecurity http, UsuarioDetailsService usuarios, PasswordEncoder encoder, ProtecaoTentativas protecao
+    ) throws Exception {
+        BasicAuthenticationFilter autenticacao = autenticacaoBasic(usuarios, encoder, protecao);
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .httpBasic(basico -> basico.authenticationEntryPoint(entryPoint))
+                .addFilterAt(autenticacao, BasicAuthenticationFilter.class)
+                .addFilterBefore(new LimiteCadastroFilter(protecao), BasicAuthenticationFilter.class)
                 .exceptionHandling(excecoes -> excecoes
                         .authenticationEntryPoint(entryPoint))
                 .authorizeHttpRequests(regras -> regras
@@ -50,5 +67,28 @@ public class SecurityConfig {
                         .anyRequest().denyAll());
 
         return http.build();
+    }
+
+    private BasicAuthenticationFilter autenticacaoBasic(
+            UsuarioDetailsService usuarios, PasswordEncoder encoder, ProtecaoTentativas protecao
+    ) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(usuarios);
+        provider.setPasswordEncoder(encoder);
+        ProviderManager autenticador = new ProviderManager(provider);
+        BasicAuthenticationFilter filtro = new BasicAuthenticationFilter(token -> {
+            WebAuthenticationDetails detalhes = (WebAuthenticationDetails) token.getDetails();
+            return protecao.autenticar(detalhes.getRemoteAddress(), token.getName(),
+                    () -> autenticador.authenticate(token));
+        }, entryPoint);
+
+        BasicAuthenticationConverter converter = new BasicAuthenticationConverter();
+        filtro.setAuthenticationConverter(request -> {
+            try {
+                return converter.convert(request);
+            } catch (BadCredentialsException erro) {
+                return protecao.autenticar(request.getRemoteAddr(), null, () -> { throw erro; });
+            }
+        });
+        return filtro;
     }
 }

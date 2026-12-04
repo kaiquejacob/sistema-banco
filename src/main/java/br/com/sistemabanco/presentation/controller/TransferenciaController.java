@@ -36,6 +36,7 @@ public class TransferenciaController {
             @ApiResponse(responseCode = "401", description = "Não autenticado"),
             @ApiResponse(responseCode = "404", description = "Conta de destino não encontrada"),
             @ApiResponse(responseCode = "409", description = "Conflito de concorrência"),
+            @ApiResponse(responseCode = "429", description = "Limite de tentativas. Consulte Retry-After."),
             @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA ou saldo insuficiente")
     })
     @PostMapping

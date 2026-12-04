@@ -54,6 +54,17 @@ export async function apiFetch(caminho, opcoes = {}) {
         throw erroAuth;
     }
 
+    if (resposta.status === 429) {
+        const espera = resposta.headers.get("Retry-After");
+        const segundos = Number(espera);
+        const prazo = Number.isSafeInteger(segundos) && segundos > 0
+            ? ` em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}`
+            : " mais tarde";
+        const erro = new Error(`Limite de tentativas atingido. Tente novamente${prazo}.`);
+        erro.status = 429;
+        throw erro;
+    }
+
     if (!resposta.ok) {
         let mensagem = "Ocorreu um erro ao processar sua solicitação.";
         let detalhes = null;

@@ -604,3 +604,18 @@ for (const [formulario, campoValor, rota] of [
         assert.match(toasts[0].innerHTML, /Senha de confirmação incorreta/);
     });
 }
+
+test("Um 429 informa o tempo de espera e mantém a credencial HTTP Basic", async t => {
+    const { apiFetch, definirCredenciais, estaAutenticado, limparCredenciais } = await import(
+        "../../main/resources/static/js/api.js"
+    );
+    definirCredenciais("52998224725", "credencial-de-teste");
+    t.after(limparCredenciais);
+    t.mock.method(globalThis, "fetch", async () => Response.json(
+        { detail: "Limite de tentativas atingido." },
+        { status: 429, headers: { "Retry-After": "42" } }
+    ));
+
+    await assert.rejects(apiFetch("/contas/me"), { status: 429, message: /42 segundos/ });
+    assert.equal(estaAutenticado(), true);
+});

@@ -180,6 +180,20 @@ A API utiliza **HTTP Basic** com sessão stateless.
 
 > **Limitação:** HTTP Basic envia credenciais em todas as requisições. Em produção, a aplicação deve ser exposta exclusivamente por HTTPS.
 
+### Limites de tentativas
+
+| Fluxo | Cota | Janela |
+| --- | --- | --- |
+| HTTP Basic (cliente e administrador) | 20 falhas por origem e 5 por identificador normalizado, em cotas independentes | 5 minutos |
+| Cadastro por `POST /contas` | 5 requisições por origem, inclusive com corpo inválido | 1 minuto |
+| Confirmação de movimentação | 5 confirmações incorretas por cliente, somadas entre saque e transferência | 5 minutos |
+
+A janela fixa começa no primeiro evento contabilizado. Autenticações válidas e confirmações corretas não consomem cota nem zeram falhas anteriores. A partir do limite, as requisições cobertas recebem `429 Too Many Requests` com `Retry-After` em segundos. Uma tentativa bloqueada não prolonga a janela. Antes do bloqueio, senha Basic incorreta e usuário inexistente recebem o mesmo `401`.
+
+A origem é o endereço remoto da conexão. Por padrão, a API ignora `Forwarded` e `X-Forwarded-For`. Atrás de um proxy nessa configuração, os usuários compartilham a cota do endereço do proxy.
+
+As cotas ficam em memória na instância, com até 10.000 chaves por cota e remoção de entradas expiradas ao consultar ou atualizar a cota. Se ela atingir a capacidade, novas chaves aguardam a próxima expiração. Reiniciar a aplicação limpa as contagens. Réplicas têm contagens independentes. Uma implantação com várias instâncias precisa de um limitador compartilhado para impor a mesma cota em todas elas.
+
 ---
 
 ## `COMO EXECUTAR`

@@ -49,6 +49,7 @@ public class ContaController {
             @ApiResponse(responseCode = "201", description = "Conta criada"),
             @ApiResponse(responseCode = "400", description = "Dados inválidos"),
             @ApiResponse(responseCode = "409", description = "CPF já cadastrado"),
+            @ApiResponse(responseCode = "429", description = "Limite de cadastro. Consulte Retry-After."),
             @ApiResponse(responseCode = "502", description = "Falha ao consultar o ViaCEP")
     })
     @PostMapping
@@ -120,6 +121,7 @@ public class ContaController {
             @ApiResponse(responseCode = "400", description = "Requisição inválida"),
             @ApiResponse(responseCode = "401", description = "Não autenticado"),
             @ApiResponse(responseCode = "404", description = "Conta não encontrada"),
+            @ApiResponse(responseCode = "429", description = "Limite de tentativas. Consulte Retry-After."),
             @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA, saldo insuficiente ou limite atingido")
     })
     @PostMapping("/me/saques")

@@ -6,6 +6,7 @@ import br.com.sistemabanco.domain.repository.ContaDAO;
 import br.com.sistemabanco.domain.repository.CredencialDAO;
 import br.com.sistemabanco.domain.service.CepService;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,16 +17,26 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -64,8 +75,13 @@ class SegurancaIntegracaoTest {
     @Autowired
     private UsuarioJpaRepository usuarioRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean(name = "relogioTentativas")
+    private Clock relogio;
+
+    private long agora;
 
     @MockitoBean
     private CepService cepService;
@@ -85,6 +101,12 @@ class SegurancaIntegracaoTest {
 
         usuarioRepository.save(
                 new UsuarioEntity("admin", passwordEncoder.encode(SENHA_ADMIN), Papel.ADMIN, null));
+    }
+
+    @BeforeEach
+    void iniciarJanela() {
+        agora += Duration.ofMinutes(10).toMillis();
+        when(relogio.millis()).thenAnswer(ignorado -> agora);
     }
 
     // ---- autenticação ----
@@ -113,6 +135,73 @@ class SegurancaIntegracaoTest {
         // Mesma resposta de "senha errada": quem tenta não descobre quais CPFs têm conta.
         mvc.perform(get("/contas/me").with(httpBasic("00000000191", "qualquer-senha")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void normalizaCpfParaBloquearPorIdentificadorMesmoComOrigensDiferentes() throws Exception {
+        for (int tentativa = 0; tentativa < 5; tentativa++) {
+            String login = tentativa % 2 == 0 ? CPF_A : "529.982.247-25";
+            String origem = "192.0.2." + (tentativa + 1);
+            mvc.perform(get("/contas/me").with(httpBasic(login, "credencial-incorreta"))
+                            .with(request -> { request.setRemoteAddr(origem); return request; }))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mvc.perform(get("/contas/me").with(httpBasic(CPF_A, SENHA_CLIENTE)))
+                .andExpect(status().is(429))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string("Retry-After", "300"));
+
+        agora += Duration.ofMillis(299_500).toMillis();
+        mvc.perform(get("/contas/me").with(httpBasic("529.982.247-25", SENHA_CLIENTE)))
+                .andExpect(status().is(429))
+                .andExpect(header().string("Retry-After", "1"));
+
+        agora += 500;
+        mvc.perform(get("/contas/me").with(httpBasic(CPF_A, SENHA_CLIENTE)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void autenticacoesValidasRepetidasNaoConsomemCota() throws Exception {
+        for (int tentativa = 0; tentativa < 21; tentativa++) {
+            mvc.perform(get("/contas/me").with(httpBasic(CPF_A, SENHA_CLIENTE)))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/contas").with(httpBasic("admin", SENHA_ADMIN)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void administradorTambemTemLimitePorIdentificador() throws Exception {
+        for (int tentativa = 0; tentativa < 5; tentativa++) {
+            mvc.perform(get("/contas").with(httpBasic("admin", "credencial-incorreta")))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get("/contas").with(httpBasic("admin", SENHA_ADMIN)))
+                .andExpect(status().is(429))
+                .andExpect(header().string("Retry-After", "300"));
+    }
+
+    @Test
+    void falhasDeIdentificadoresDiferentesConsomemCotaDaOrigemSemConfiarEmForwarded() throws Exception {
+        String falhaDeSenha = mvc.perform(get("/contas/me").with(httpBasic(CPF_A, "credencial-incorreta")))
+                .andExpect(status().isUnauthorized())
+                .andReturn().getResponse().getContentAsString();
+        for (int tentativa = 1; tentativa < 20; tentativa++) {
+            mvc.perform(get("/contas/me").with(httpBasic("inexistente-" + tentativa, "credencial-incorreta"))
+                            .header("X-Forwarded-For", "192.0.2." + tentativa))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().string(falhaDeSenha));
+        }
+
+        mvc.perform(get("/contas").with(httpBasic("admin", SENHA_ADMIN))
+                        .header("Forwarded", "for=192.0.2.100"))
+                .andExpect(status().is(429))
+                .andExpect(header().string("Retry-After", "300"));
+        mvc.perform(get("/contas").with(httpBasic("admin", SENHA_ADMIN))
+                        .with(request -> { request.setRemoteAddr("192.0.2.100"); return request; }))
+                .andExpect(status().isOk());
     }
 
     // ---- o cliente só enxerga a própria conta ----
@@ -241,6 +330,40 @@ class SegurancaIntegracaoTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void confirmacoesCompartilhamCotaEBloqueioPreservaAsDuasContas() throws Exception {
+        String origemAntes = extratoPersistido(CPF_D);
+        String destinoAntes = extratoPersistido(CPF_B);
+        for (int tentativa = 0; tentativa < 5; tentativa++) {
+            String rota = tentativa % 2 == 0 ? "/contas/me/saques" : "/transferencias";
+            mvc.perform(post(rota).with(httpBasic(CPF_D, SENHA_CLIENTE))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoMovimentacao(rota, ",\"senha\":\"confirmacao-incorreta\"")))
+                    .andExpect(status().is(422))
+                    .andExpect(jsonPath("$.codigo").value("SENHA_CONFIRMACAO_INVALIDA"));
+        }
+
+        clearInvocations(passwordEncoder);
+        for (String rota : new String[]{"/contas/me/saques", "/transferencias"}) {
+            mvc.perform(post(rota).with(httpBasic(CPF_D, SENHA_CLIENTE))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoMovimentacao(rota, ",\"senha\":\"" + SENHA_CLIENTE + "\"")))
+                    .andExpect(status().is(429))
+                    .andExpect(header().string("Retry-After", "300"));
+        }
+        // Só o HTTP Basic deve verificar o hash em cada requisição bloqueada.
+        verify(passwordEncoder, times(2)).matches(eq(SENHA_CLIENTE), anyString());
+        assertEquals(origemAntes, extratoPersistido(CPF_D));
+        assertEquals(destinoAntes, extratoPersistido(CPF_B));
+
+        agora += Duration.ofMinutes(5).toMillis();
+        mvc.perform(post("/contas/me/saques").with(httpBasic(CPF_D, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoMovimentacao("/contas/me/saques", ",\"senha\":\"confirmacao-incorreta\"")))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.codigo").value("SENHA_CONFIRMACAO_INVALIDA"));
+    }
+
     private String corpoMovimentacao(String rota, String campoSenha) {
         String destino = rota.equals("/transferencias") ? ",\"cpfDestino\":\"" + CPF_B + "\"" : "";
         return "{\"valor\":25.50" + destino + campoSenha + "}";
@@ -272,6 +395,27 @@ class SegurancaIntegracaoTest {
         mvc.perform(get("/contas/me").with(httpBasic(CPF_NOVO, "SenhaNova#1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.saldo").value(50.00));
+    }
+
+    @Test
+    void cadastroBloqueadoNaoConsultaViaCepNemGeraHash() throws Exception {
+        for (int tentativa = 0; tentativa < 5; tentativa++) {
+            mvc.perform(post("/contas").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isBadRequest());
+        }
+        clearInvocations(passwordEncoder);
+        mvc.perform(post("/contas").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"titular":"Cliente Teste","cpf":"00000000191","email":"teste@example.com",
+                         "cep":"01001000","tipo":"CORRENTE","saldoInicial":0,"senha":"SenhaTeste#1"}
+                        """))
+                .andExpect(status().is(429))
+                .andExpect(header().string("Retry-After", "60"));
+        verifyNoInteractions(cepService, passwordEncoder);
+        assertTrue(contaDAO.buscarPorCpf("00000000191").isEmpty());
+
+        agora += Duration.ofMinutes(1).toMillis();
+        mvc.perform(post("/contas").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
     }
 
     // ---- o que é público e o que é negado por padrão ----
