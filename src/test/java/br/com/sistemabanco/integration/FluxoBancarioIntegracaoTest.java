@@ -3,6 +3,7 @@ package br.com.sistemabanco.integration;
 import br.com.sistemabanco.domain.exception.ServicoCepException;
 import br.com.sistemabanco.domain.model.ContaCorrente;
 import br.com.sistemabanco.domain.model.Endereco;
+import br.com.sistemabanco.domain.model.TipoTransacao;
 import br.com.sistemabanco.domain.repository.ContaDAO;
 import br.com.sistemabanco.domain.repository.CredencialDAO;
 import br.com.sistemabanco.domain.service.CepService;
@@ -121,11 +122,26 @@ class FluxoBancarioIntegracaoTest {
     }
 
     @Test
-    void taxaDeManutencaoDeveSerCobradaPeloAdmin() throws Exception {
-        mvc.perform(post("/contas/admin/" + CPF_TAXA + "/taxa-manutencao")
+    void rotaDeCobrancaManualDeveRetornar404ParaAdmin() throws Exception {
+        mvc.perform(post("/contas/admin/{cpf}/taxa-manutencao", CPF_TAXA)
                         .with(httpBasic("admin", SENHA_ADMIN)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void extratoDeveExibirTaxaDeManutencaoHistorica() throws Exception {
+        var conta = contaDAO.buscarPorCpf(CPF_TAXA).orElseThrow();
+        conta.debitarTarifa(new BigDecimal("12.00"), TipoTransacao.TAXA_MANUTENCAO);
+        contaDAO.movimentarComTransacao(conta, conta.getHistorico());
+
+        mvc.perform(get("/contas/me/extrato")
+                        .with(httpBasic(CPF_TAXA, SENHA)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cpf").value(CPF_TAXA));
+                .andExpect(jsonPath("$.saldo").value(988.00))
+                .andExpect(jsonPath("$.transacoes.length()").value(1))
+                .andExpect(jsonPath("$.transacoes[0].tipo").value("TAXA_MANUTENCAO"))
+                .andExpect(jsonPath("$.transacoes[0].descricao").value("Taxa de manutenção"))
+                .andExpect(jsonPath("$.transacoes[0].valor").value(12.00));
     }
 
     @Test

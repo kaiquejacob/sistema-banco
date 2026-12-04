@@ -234,14 +234,11 @@ class ContaControllerTest {
     }
 
     @Test
-    void deveCobrarTaxaDeManutencao() throws Exception {
-        when(contaService.buscarConta(CPF)).thenReturn(conta("988.00"));
-
+    void deveRetornar404ParaRotaDeCobrancaManualRemovida() throws Exception {
         mockMvc.perform(post("/contas/admin/{cpf}/taxa-manutencao", CPF))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(988.00));
+                .andExpect(status().isNotFound());
 
-        verify(contaService).cobrarTaxaManutencao(CPF);
+        verifyNoInteractions(contaService);
     }
 
     private ContaBancaria conta(String saldo) {

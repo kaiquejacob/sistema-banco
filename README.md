@@ -121,9 +121,10 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | 🔍 **Buscar conta** | `GET /contas/admin/{cpf}` | `ADMIN` | Consulta uma conta pelo CPF |
 | 🧾 **Extrato por CPF** | `GET /contas/admin/{cpf}/extrato` | `ADMIN` | Consulta o extrato de qualquer conta |
 | ❌ **Remover conta** | `DELETE /contas/admin/{cpf}` | `ADMIN` | Remove uma conta sem histórico |
-| 💸 **Cobrar taxa** | `POST /contas/admin/{cpf}/taxa-manutencao` | `ADMIN` | Cobra a taxa de manutenção da conta |
 | ❤️ **Health check** | `GET /actuator/health` | Público | Verifica o estado da aplicação |
 | 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN` | Expõe métricas para o Prometheus |
+
+Taxas de manutenção registradas antes da remoção da cobrança manual continuam visíveis no extrato.
 
 ---
 
@@ -160,7 +161,7 @@ A API utiliza **HTTP Basic** com sessão stateless.
 ```text
 [✓] Cadastro público apenas para criação de conta
 [✓] CLIENTE acessa somente a própria conta por /contas/me
-[✓] ADMIN acessa listagem, consulta, exclusão e taxa de manutenção
+[✓] ADMIN acessa listagem, consulta, extrato e exclusão
 [✓] Rotas não mapeadas são negadas por padrão
 [✓] Senhas armazenadas com BCrypt
 [✓] Mensagem idêntica para usuário inexistente e senha incorreta
