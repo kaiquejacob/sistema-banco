@@ -1,41 +1,68 @@
-/* ==========================================================================
-   SISTEMA BANCO - INSTITUTIONAL BANKING DESIGN SYSTEM (BTG PACTUAL / ITAÚ BBA)
-   Estética: Sóbria, corporativa, geométrica (raio 4px), densa e profissional.
-   ========================================================================== */
-
+/* Tokens do Sistema de Banco */
 :root {
-    /* Paleta Institucional (Deep Slate / Navy Corporate) */
-    --bg-app: #0B0F17;               /* Fundo geral da página */
-    --bg-surface: #111722;           /* Superfície principal dos painéis */
-    --bg-surface-elevated: #18202F;  /* Cabeçalhos, inputs e hover */
-    --bg-surface-hover: #1F2A3D;
+    color-scheme: light;
+    --background: #F4F5F5;
+    --surface: #FFFFFF;
+    --sidebar: #25282B;
+    --sidebar-hover: #32383B;
+    --surface-hover: #EFF2F2;
+    --text: #25282B;
+    --text-secondary: #475B63;
+    --sidebar-text: #E0EBEE;
+    --border: #DADFE1;
+    --border-input: #798E96;
+    --primary: #00656B;
+    --primary-hover: #004D52;
+    --primary-text: #FFFFFF;
+    --focus-ring: #007880;
+    --positive: #176747;
+    --negative: #A23138;
+    --warning: #805300;
 
-    /* Divisórias & Bordas Lapidadas (Retas, 4px) */
-    --border-subtle: #1E293B;
-    --border-medium: #334155;
-    --border-focus: #3B82F6;
+    --bg-app: var(--background);
+    --bg-surface: var(--surface);
+    --bg-surface-elevated: var(--surface-hover);
+    --bg-surface-hover: var(--surface-hover);
+    --border-subtle: var(--border);
+    --border-medium: var(--border-input);
+    --border-focus: var(--focus-ring);
+    --text-primary: var(--text);
+    --text-muted: var(--text-secondary);
+    --brand-primary: var(--primary);
+    --brand-hover: var(--primary-hover);
+    --brand-subtle: var(--surface-hover);
+    --success: var(--positive);
+    --danger: var(--negative);
 
-    /* Tipografia de Alta Densidade */
-    --text-primary: #F8FAFC;
-    --text-secondary: #94A3B8;
-    --text-muted: #64748B;
+    --radius-sm: 5px;
+    --radius-md: 7px;
+    --radius-lg: 9px;
+    --radius-control: 6px;
+    --radius-panel: 7px;
+    --font-sans: "Instrument Sans", system-ui, sans-serif;
+    --duration-fast: 150ms;
+    --ease-out: ease-out;
+    --sidebar-width: 204px;
+    --header-height: 52px;
+}
 
-    /* Acento Corporativo (Azul Cobalto Institucional) */
-    --brand-primary: #2563EB;
-    --brand-hover: #1D4ED8;
-    --brand-subtle: rgba(37, 99, 235, 0.1);
-
-    /* Cores Semânticas Contidas (Sem saturação berrante) */
-    --success: #10B981;
-    --danger: #EF4444;
-
-    /* Geometria Institucional (Cantos retilíneos e sóbrios) */
-    --radius-sm: 4px;
-    --radius-md: 4px;
-    --radius-lg: 6px;
-
-    --sidebar-width: 240px;
-    --header-height: 60px;
+:root[data-tema="escuro"] {
+    color-scheme: dark;
+    --background: #181B1D;
+    --surface: #23272A;
+    --sidebar: #1B1E21;
+    --surface-hover: #26363D;
+    --text: #EDF5F6;
+    --text-secondary: #BACBD0;
+    --border: #3A4E56;
+    --border-input: #77919B;
+    --primary: #83DAD4;
+    --primary-hover: #ABEAE5;
+    --primary-text: #10292B;
+    --focus-ring: #8FE7DF;
+    --positive: #8CDEB3;
+    --negative: #FFABB0;
+    --warning: #F4CE86;
 }
 
 /* Reset */
@@ -46,7 +73,7 @@
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--bg-app);
     color: var(--text-primary);
     line-height: 1.45;
@@ -204,7 +231,7 @@ input::placeholder {
 
 .btn-primary {
     background-color: var(--brand-primary);
-    color: #FFFFFF;
+    color: var(--primary-text);
 }
 
 .btn-primary:hover {
@@ -225,12 +252,12 @@ input::placeholder {
 .btn-danger {
     background-color: transparent;
     color: var(--danger);
-    border-color: rgba(239, 68, 68, 0.3);
+    border-color: var(--danger);
 }
 
 .btn-danger:hover {
     background-color: var(--danger);
-    color: #FFFFFF;
+    color: var(--surface);
 }
 
 .btn-sm {
@@ -515,6 +542,15 @@ tr:hover td {
     font-size: 12px;
 }
 
+.toast-erro .toast-icone,
+.extrato-status[data-estado=erro] {
+    color: var(--negative);
+}
+
+.toast-sucesso .toast-icone {
+    color: var(--positive);
+}
+
 .toast-erro {
     border-left: 3px solid var(--danger);
 }
@@ -555,34 +591,6 @@ tr:hover td {
    NOVA INTERFACE: INTERNET BANKING CLARO E RESPONSIVO
    ========================================================================== */
 
-:root {
-    --bg-app: #eef3f7;
-    --bg-surface: #ffffff;
-    --bg-surface-elevated: #f5f8fa;
-    --bg-surface-hover: #e8f0f5;
-    --border-subtle: #d7e1e8;
-    --border-medium: #b7c8d4;
-    --border-focus: #2d6688;
-    --text-primary: #162a3a;
-    --text-secondary: #526a7b;
-    --text-muted: #7890a0;
-    --brand-primary: #20394c;
-    --brand-hover: #142b3c;
-    --brand-subtle: #e8f0f5;
-    --success: #159a7b;
-    --danger: #d94f5c;
-    --radius-sm: 5px;
-    --radius-md: 7px;
-    --radius-lg: 9px;
-    --sidebar-width: 220px;
-    --header-height: 74px;
-}
-
-body {
-    background: var(--bg-app);
-    color: var(--text-primary);
-}
-
 .eyebrow {
     color: var(--text-muted);
     font-size: 10px;
@@ -594,7 +602,7 @@ body {
 
 .auth-container {
     align-items: center;
-    background: #e9f0f5;
+    background: var(--background);
     padding: 28px;
 }
 
@@ -612,7 +620,7 @@ body {
 }
 
 .auth-showcase {
-    background: #1b2c3a;
+    background: var(--sidebar);
     color: #fff;
     display: flex;
     flex-direction: column;
@@ -732,6 +740,38 @@ body {
     margin-bottom: 5px;
 }
 
+.auth-header > .botao-tema {
+    float: right;
+    margin-left: 8px;
+}
+
+.botao-tema {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text);
+    font: 22px/1 var(--font-sans);
+    cursor: pointer;
+}
+
+.botao-tema:hover {
+    background: var(--surface-hover);
+}
+
+.tema-sol,
+[data-tema="escuro"] .tema-lua {
+    display: none;
+}
+
+[data-tema="escuro"] .tema-sol {
+    display: inline;
+}
+
 .auth-subtitulo {
     color: var(--text-secondary);
 }
@@ -761,7 +801,7 @@ label {
 input,
 select {
     background: var(--bg-surface-elevated);
-    border-color: var(--border-subtle);
+    border-color: var(--border-input);
     color: var(--text-primary);
     font-size: 12px;
     padding: 11px 12px;
@@ -770,7 +810,6 @@ select {
 input:focus,
 select:focus {
     border-color: var(--border-focus);
-    box-shadow: 0 0 0 3px rgba(45,102,136,.1);
 }
 
 .btn {
@@ -927,7 +966,7 @@ table {
 }
 
 th {
-    background: #f6f9fb;
+    background: var(--surface-hover);
     color: var(--text-muted);
     font-size: 10px;
     padding: 11px 20px;
@@ -935,14 +974,14 @@ th {
 }
 
 td {
-    border-bottom-color: #e6edf1;
+    border-bottom-color: var(--border);
     color: var(--text-secondary);
     font-size: 11px;
     padding: 13px 20px;
 }
 
 tr:hover td {
-    background: #f7fafb;
+    background: var(--surface-hover);
 }
 
 .toast {
@@ -1006,32 +1045,8 @@ tr:hover td {
 }
 
 /* Visão Geral, Extrato e navegação das telas autenticadas */
-.app-layout {
-    --background: #F3F6F7;
-    --surface: #FFFFFF;
-    --sidebar: #17242A;
-    --surface-hover: #EBF2F3;
-    --text: #17242A;
-    --sidebar-text: #E0EBEE;
-    --border: #D5E0E3;
-    --border-input: #798E96;
-    --primary: #00656B;
-    --primary-hover: #004D52;
-    --primary-text: #FFFFFF;
-    --focus-ring: #007880;
-    --positive: #176747;
-    --negative: #A23138;
-    --radius-control: 8px;
-    --radius-panel: 12px;
-    --font-sans: "Instrument Sans", system-ui, sans-serif;
-    --duration-fast: 150ms;
-    --ease-out: ease-out;
-    background: var(--background);
-    font-family: var(--font-sans);
-}
-
 .app-layout .sidebar {
-    width: 224px;
+    width: var(--sidebar-width);
     color: var(--sidebar-text);
     background: var(--sidebar);
 }
@@ -1055,14 +1070,18 @@ tr:hover td {
 .sidebar .nav-item:hover,
 .sidebar-footer .btn-secondary:hover,
 .menu-compacto:hover {
-    background: var(--primary-hover);
+    background: var(--sidebar-hover);
 }
 
 .sidebar .nav-item.ativo {
-    background: var(--primary);
-    border-left-color: var(--sidebar-text);
-    color: var(--primary-text);
+    background: transparent;
+    border-left-color: #8FCFC8;
+    color: var(--sidebar-text);
     font-weight: 700;
+}
+
+.sidebar .nav-item.ativo .nav-icon {
+    color: currentColor;
 }
 
 .sidebar .nav-separador {
@@ -1075,8 +1094,8 @@ tr:hover td {
 }
 
 .sidebar .sidebar-nav {
-    padding-inline: 16px;
-    gap: 4px;
+    padding: 10px 12px;
+    gap: 2px;
 }
 
 .menu-compacto {
@@ -1094,26 +1113,46 @@ tr:hover td {
 }
 
 .app-layout .topbar {
-    background: var(--surface);
-    border-color: var(--border);
-    color: var(--text);
-    padding-inline: max(32px, calc((100% - 1056px) / 2));
-    gap: 16px;
+    justify-content: flex-end;
+    background: var(--sidebar);
+    border-color: rgba(255,255,255,.1);
+    color: var(--sidebar-text);
+    padding-inline: 20px;
+}
+
+.topbar :is(.badge-papel, .user-cpf) {
+    color: var(--sidebar-text);
+}
+
+.topbar .botao-tema {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+    background: transparent;
+    color: var(--sidebar-text);
+}
+
+.topbar .botao-tema:hover {
+    background: var(--sidebar-hover);
+}
+
+.topbar .botao-tema:focus-visible {
+    outline-color: var(--sidebar-text);
 }
 
 .app-layout .topbar-titulo {
-    font-size: 28px;
+    font-size: 23px;
+    margin-bottom: 16px;
     line-height: 1.15;
     letter-spacing: -0.035em;
 }
 
 .app-layout .content-area {
-    max-width: 1120px;
-    padding: 32px;
+    max-width: 1440px;
+    padding: 20px;
 }
 
 .conta-visao {
-    --text-secondary: #475B63;
     color: var(--text);
 }
 
@@ -1147,38 +1186,18 @@ tr:hover td {
     overflow-wrap: anywhere;
 }
 
-.conta-tipo {
-    display: inline-block;
-    margin-top: 8px;
-    padding: 4px 12px;
-    border-radius: var(--radius-control);
-    background: var(--surface-hover);
-    color: var(--primary-hover);
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.conta-detalhes {
-    border-top: 1px solid var(--border);
-}
-
 .conta-detalhes summary {
     align-content: center;
     min-height: 44px;
-    margin-inline: 16px;
-    padding-inline: 16px;
-    color: var(--primary-hover);
+    color: var(--primary);
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
 }
 
 .conta-detalhes dl {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px 32px;
-    padding: 8px 32px 24px;
-    font-size: 14px;
+    padding: 0 0 4px;
+    font-size: 13px;
 }
 
 .conta-detalhes dt,
@@ -1190,10 +1209,106 @@ tr:hover td {
     margin-top: 4px;
 }
 
-.conta-atalhos {
-    display: flex;
-    flex-wrap: wrap;
+#secao-dashboard.ativo {
+    display: grid;
+    grid-template-columns: minmax(0, 2.3fr) minmax(236px, 1fr);
+    align-items: start;
+    gap: 14px;
+}
+
+.resumo-conta {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
     gap: 12px;
+}
+
+.resumo-item {
+    min-width: 0;
+    padding: 10px 14px;
+    display: grid;
+    align-content: center;
+}
+
+.resumo-item dt {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.resumo-item dd {
+    margin: 4px 0 0;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.resumo-saldo .saldo-monetario {
+    font-size: 27px;
+    font-weight: 750;
+}
+
+.conta-visao > .dashboard-principal {
+    margin-top: 0;
+}
+
+.dashboard-principal,
+.dashboard-auxiliar {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    min-width: 0;
+}
+
+.conta-visao > .dashboard-auxiliar {
+    margin-top: 0;
+}
+
+.painel-auxiliar {
+    padding: 10px 14px;
+}
+
+.painel-auxiliar h2 {
+    font-size: 15px;
+    margin-bottom: 8px;
+}
+
+.conta-atalhos {
+    display: grid;
+}
+
+.conta-atalhos .conta-acao {
+    justify-content: flex-start;
+    padding: 5px 4px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    color: var(--text);
+}
+
+.painel-operacao {
+    max-width: 520px;
+    padding: 24px;
+}
+
+.painel-operacao h2 {
+    font-size: 18px;
+    margin-bottom: 4px;
+}
+
+.painel-operacao .painel-subtexto,
+.operacao-acoes {
+    margin-block: 12px 16px;
+}
+
+.conta-atalhos .conta-acao span {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--primary);
+    font-size: 21px;
 }
 
 .conta-acao {
@@ -1245,10 +1360,13 @@ tr:hover td {
     border-color: transparent;
 }
 
-.conta-visao :focus-visible,
-.topbar-titulo:focus-visible {
+:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 3px;
+}
+
+.extrato-resumo .saldo-monetario {
+    font-size: 27px;
 }
 
 .extrato-resumo .conta-saldo {
@@ -1257,12 +1375,12 @@ tr:hover td {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px 24px;
-    padding-bottom: 8px;
+    padding: 12px 14px 4px;
 }
 
 .extrato-status {
     min-height: 36px;
-    padding: 0 32px 16px;
+    padding: 0 14px 10px;
     font-size: 13px;
 }
 
@@ -1272,8 +1390,8 @@ tr:hover td {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 4px 12px;
-    min-height: 64px;
-    padding: 8px 24px;
+    min-height: 48px;
+    padding: 2px 14px;
 }
 
 .movimentacoes-cabecalho h2 {
@@ -1287,7 +1405,7 @@ tr:hover td {
 
 .movimentacoes th,
 .movimentacoes td {
-    padding: 12px 24px;
+    padding: 7px 14px;
     border-color: var(--border);
     color: var(--text-secondary);
     font-size: 14px;
@@ -1298,8 +1416,23 @@ tr:hover td {
     font-size: 12px;
 }
 
-.movimentacoes th:first-child {
-    width: 25%;
+.movimentacoes th:nth-child(2) {
+    width: 24%;
+}
+
+.movimentacao-data,
+.movimentacao-data-compacta {
+    font-size: 12px;
+}
+
+.movimentacao-data-compacta {
+    display: none;
+}
+
+.saldo-admin {
+    text-align: right;
+    color: var(--text);
+    font-weight: 700;
 }
 
 .movimentacoes th:last-child,
@@ -1335,9 +1468,16 @@ tr:hover td {
     color: var(--negative);
 }
 
-.movimentacoes .movimentacoes-vazio {
+td.movimentacoes-vazio {
     padding: 32px 24px;
     text-align: center;
+}
+
+@media (min-width: 769px) {
+    .sidebar .nav-item {
+        min-height: 36px;
+        padding-block: 5px;
+    }
 }
 
 @media (max-width: 768px) {
@@ -1387,6 +1527,7 @@ tr:hover td {
 
     .app-layout .topbar {
         height: 68px;
+        gap: 8px;
     }
 
     .app-layout .topbar-titulo {
@@ -1396,6 +1537,7 @@ tr:hover td {
     .topbar-user {
         min-width: 0;
         text-align: right;
+        gap: 8px;
     }
 
     .user-nome {
@@ -1406,27 +1548,26 @@ tr:hover td {
         margin-top: 16px;
     }
 
-    .conta-saldo,
-    .conta-detalhes dl {
+    .conta-saldo {
         padding-inline: 16px;
     }
 
-    .conta-detalhes summary {
-        margin-inline: 8px;
-        padding-inline: 8px;
+    #secao-dashboard.ativo {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
     }
 
-    .saldo-monetario {
-        font-size: 32px;
-    }
-
-    .conta-atalhos {
+    .resumo-conta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
     }
 
-    .conta-atalhos .conta-acao {
-        flex: 1 1 auto;
-        padding-inline: 8px;
+    .resumo-saldo {
+        grid-column: 1 / -1;
+    }
+
+    .saldo-monetario {
+        font-size: clamp(24px, 7.2vw, 30px);
     }
 
     .extrato-status {
@@ -1451,8 +1592,14 @@ tr:hover td {
         padding-left: 12px;
     }
 
-    .movimentacoes td:first-child:not([colspan]) {
-        font-size: 12px;
+    .movimentacoes th:nth-child(2),
+    .movimentacao-data {
+        display: none;
+    }
+
+    .movimentacao-data-compacta {
+        display: block;
+        margin-top: 4px;
     }
 
     .movimentacoes th:last-child,

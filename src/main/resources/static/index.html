@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema Banco — Internet Banking</title>
+    <script src="/js/tema.js"></script>
     <link rel="stylesheet" href="/css/style.css">
     <script type="module" src="/js/app.js"></script>
 </head>
@@ -37,6 +38,10 @@
 
             <section class="auth-card">
                 <div class="auth-header">
+                    <button type="button" class="botao-tema" data-alternar-tema aria-label="Ativar tema escuro">
+                        <span class="tema-lua" aria-hidden="true">☾</span>
+                        <span class="tema-sol" aria-hidden="true">☀</span>
+                    </button>
                     <p class="eyebrow">Bem-vindo de volta</p>
                     <h2>Entre na sua conta</h2>
                     <p id="auth-subtitulo" class="auth-subtitulo">Acesso seguro ao Internet Banking</p>
@@ -170,69 +175,81 @@
         <div class="main-wrapper">
             <!-- Barra Superior (Topbar) -->
             <header class="topbar">
-                <div class="topbar-heading">
-                    <h1 id="topbar-titulo" class="topbar-titulo" tabindex="-1">Visão Geral</h1>
-                </div>
                 <div class="topbar-user">
                     <span id="user-badge" class="badge-papel">CLIENTE</span>
                     <div class="user-info">
                         <div id="user-nome" class="user-nome">Carregando...</div>
                         <div id="user-detalhe" class="user-cpf">000.000.000-00</div>
                     </div>
+                    <button type="button" class="botao-tema" data-alternar-tema aria-label="Ativar tema escuro">
+                        <span class="tema-lua" aria-hidden="true">☾</span>
+                        <span class="tema-sol" aria-hidden="true">☀</span>
+                    </button>
                 </div>
             </header>
 
             <!-- Área Central -->
             <main class="content-area">
+                <h1 id="topbar-titulo" class="topbar-titulo" tabindex="-1">Visão Geral</h1>
 
                 <!-- SEÇÃO 1: PAINEL DA CONTA & AÇÕES RÁPIDAS (NÃO REPETE O EXTRATO) -->
                 <section id="secao-dashboard" class="secao-conteudo conta-visao ativo">
-                    <div class="conta-painel">
-                        <div class="conta-saldo">
-                            <h2>Saldo disponível</h2>
-                            <p id="card-saldo" class="saldo-monetario">R$ 0,00</p>
-                            <p id="card-tipo-conta" class="conta-tipo">Conta Corrente</p>
+                    <dl class="resumo-conta" aria-label="Resumo da conta">
+                        <div class="conta-painel resumo-item resumo-saldo">
+                            <dt>Saldo disponível</dt>
+                            <dd id="card-saldo" class="saldo-monetario">R$ 0,00</dd>
                         </div>
-                        <details class="conta-detalhes">
-                            <summary>Detalhes da conta</summary>
-                            <dl>
-                                <div>
-                                    <dt>CPF · Chave Pix padrão</dt>
-                                    <dd id="card-cpf-titular">-</dd>
-                                </div>
-                                <div>
+                        <div class="conta-painel resumo-item">
+                            <dt>Tipo de conta</dt>
+                            <dd id="card-tipo-conta">—</dd>
+                        </div>
+                        <div class="conta-painel resumo-item">
+                            <dt>Chave Pix · CPF</dt>
+                            <dd id="card-cpf-titular">—</dd>
+                        </div>
+                    </dl>
+                    <div class="dashboard-principal">
+                        <div class="conta-painel dashboard-movimentacoes">
+                            <div class="movimentacoes-cabecalho">
+                                <h2 id="titulo-movimentacoes">Movimentações recentes</h2>
+                                <button type="button" id="btn-ir-extrato" class="conta-acao conta-acao-texto">Ver extrato <span aria-hidden="true">→</span></button>
+                            </div>
+                            <table class="movimentacoes" aria-labelledby="titulo-movimentacoes">
+                                <thead><tr>
+                                    <th scope="col">Descrição</th>
+                                    <th scope="col">Data</th>
+                                    <th scope="col">Valor</th>
+                                </tr></thead>
+                                <tbody id="tabela-ultimas-movimentacoes"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <aside class="dashboard-auxiliar" aria-label="Conta e operações">
+                        <div class="conta-painel painel-auxiliar">
+                            <h2>Ações rápidas</h2>
+                            <div class="conta-atalhos" role="group" aria-label="Atalhos de operações">
+                                <button type="button" id="atalho-pix" class="conta-acao">
+                                    <span aria-hidden="true">↗</span> Transferir
+                                </button>
+                                <button type="button" id="atalho-deposito" class="conta-acao">
+                                    <span aria-hidden="true">↓</span> Depositar
+                                </button>
+                                <button type="button" id="atalho-saque" class="conta-acao">
+                                    <span aria-hidden="true">↑</span> Sacar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="conta-painel painel-auxiliar">
+                            <details class="conta-detalhes" open>
+                                <summary>Detalhes da conta</summary>
+                                <dl>
                                     <dt>Endereço cadastrado</dt>
                                     <dd id="card-endereco-rua">Carregando endereço...</dd>
                                     <dd id="card-endereco-cidade"></dd>
-                                </div>
-                            </dl>
-                        </details>
-                    </div>
-                    <div class="conta-atalhos" role="group" aria-label="Atalhos de operações">
-                        <button type="button" id="atalho-pix" class="conta-acao conta-acao-principal">
-                            <span aria-hidden="true">↗</span> Transferir
-                        </button>
-                        <button type="button" id="atalho-deposito" class="conta-acao">
-                            <span aria-hidden="true">↓</span> Depositar
-                        </button>
-                        <button type="button" id="atalho-saque" class="conta-acao">
-                            <span aria-hidden="true">↑</span> Sacar
-                        </button>
-                    </div>
-                    <div class="conta-painel">
-                        <div class="movimentacoes-cabecalho">
-                            <h2 id="titulo-movimentacoes">Últimas movimentações</h2>
-                            <button type="button" id="btn-ir-extrato" class="conta-acao conta-acao-texto">Ver extrato <span aria-hidden="true">→</span></button>
+                                </dl>
+                            </details>
                         </div>
-                        <table class="movimentacoes" aria-labelledby="titulo-movimentacoes">
-                            <thead><tr>
-                                <th scope="col">Data</th>
-                                <th scope="col">Descrição</th>
-                                <th scope="col">Valor</th>
-                            </tr></thead>
-                            <tbody id="tabela-ultimas-movimentacoes"></tbody>
-                        </table>
-                    </div>
+                    </aside>
 
                 </section>
 
@@ -257,8 +274,8 @@
                         </div>
                         <table class="movimentacoes" aria-labelledby="titulo-extrato">
                             <thead><tr>
-                                <th scope="col">Data</th>
                                 <th scope="col">Descrição</th>
+                                <th scope="col">Data</th>
                                 <th scope="col">Valor</th>
                             </tr></thead>
                             <tbody id="tabela-extrato-completo"></tbody>
@@ -268,9 +285,9 @@
 
                 <!-- SEÇÃO 3: TRANSFERÊNCIA -->
                 <section id="secao-transferir" class="secao-conteudo">
-                    <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); max-width: 500px; margin: 0 auto; padding: 28px;">
-                        <h2 style="font-size: 16px; font-weight: 700; margin-bottom: 4px;">Ordem de Transferência Pix</h2>
-                        <p class="painel-subtexto" style="margin-bottom: 20px;">Envio direto de recursos entre contas bancárias.</p>
+                    <div class="conta-painel painel-operacao">
+                        <h2>Ordem de Transferência Pix</h2>
+                        <p class="painel-subtexto">Envio direto de recursos entre contas bancárias.</p>
 
                         <form id="form-transferir">
                             <div class="form-grupo">
@@ -281,7 +298,7 @@
                                 <label for="transf-valor">Valor a Transferir (R$)</label>
                                 <input type="number" id="transf-valor" placeholder="0.00" step="0.01" min="0.01" required>
                             </div>
-                            <div style="margin-top: 20px;">
+                            <div class="operacao-acoes">
                                 <button type="submit" class="btn btn-primary" id="btn-confirmar-transferencia">
                                     Confirmar Envio
                                 </button>
@@ -292,16 +309,16 @@
 
                 <!-- SEÇÃO 4: DEPÓSITO -->
                 <section id="secao-deposito" class="secao-conteudo">
-                    <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); max-width: 500px; margin: 0 auto; padding: 28px;">
-                        <h2 style="font-size: 16px; font-weight: 700; margin-bottom: 4px;">Efetuar Depósito</h2>
-                        <p class="painel-subtexto" style="margin-bottom: 20px;">Aporte de recursos na conta corrente ou investimento.</p>
+                    <div class="conta-painel painel-operacao">
+                        <h2>Efetuar Depósito</h2>
+                        <p class="painel-subtexto">Aporte de recursos na conta corrente ou investimento.</p>
 
                         <form id="form-deposito">
                             <div class="form-grupo">
                                 <label for="deposito-valor">Valor do Depósito (R$)</label>
                                 <input type="number" id="deposito-valor" placeholder="0.00" step="0.01" min="0.01" required>
                             </div>
-                            <div style="margin-top: 20px;">
+                            <div class="operacao-acoes">
                                 <button type="submit" class="btn btn-primary" id="btn-confirmar-deposito">
                                     Confirmar Depósito
                                 </button>
@@ -312,16 +329,16 @@
 
                 <!-- SEÇÃO 5: SAQUE -->
                 <section id="secao-saque" class="secao-conteudo">
-                    <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); max-width: 500px; margin: 0 auto; padding: 28px;">
-                        <h2 style="font-size: 16px; font-weight: 700; margin-bottom: 4px;">Efetuar Saque</h2>
-                        <p class="painel-subtexto" style="margin-bottom: 20px;">Retirada de fundos do saldo disponível da conta.</p>
+                    <div class="conta-painel painel-operacao">
+                        <h2>Efetuar Saque</h2>
+                        <p class="painel-subtexto">Retirada de fundos do saldo disponível da conta.</p>
 
                         <form id="form-saque">
                             <div class="form-grupo">
                                 <label for="saque-valor">Valor do Saque (R$)</label>
                                 <input type="number" id="saque-valor" placeholder="0.00" step="0.01" min="0.01" required>
                             </div>
-                            <div style="margin-top: 20px;">
+                            <div class="operacao-acoes">
                                 <button type="submit" class="btn btn-primary" id="btn-confirmar-saque">
                                     Confirmar Saque
                                 </button>
@@ -355,7 +372,7 @@
                             </thead>
                             <tbody id="tabela-admin-contas">
                                 <tr>
-                                    <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px;">Carregando dados...</td>
+                                    <td colspan="6" class="movimentacoes-vazio">Carregando dados...</td>
                                 </tr>
                             </tbody>
                         </table>

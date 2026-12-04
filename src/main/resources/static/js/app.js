@@ -415,13 +415,15 @@ function ehLancamentoDeEntrada(tipo) {
 
 function renderizarLinhaMovimentacao(transacao) {
     const entrada = ehLancamentoDeEntrada(transacao.tipo);
+    const data = formatarData(transacao.dataHora || transacao.momento);
     return `
         <tr data-tipo="${transacao.tipo}">
-            <td>${formatarData(transacao.dataHora || transacao.momento)}</td>
             <td>
                 <span class="movimentacao-descricao">${transacao.descricao || transacao.detalhes || "Lançamento em conta"}</span>
                 <span class="movimentacao-direcao">${entrada ? "Entrada" : "Saída"}</span>
+                <span class="movimentacao-data-compacta">${data}</span>
             </td>
+            <td class="movimentacao-data">${data}</td>
             <td class="${entrada ? 'valor-positivo' : 'valor-negativo'}">
                 ${entrada ? "+" : "-"} ${formatarMoeda(Math.abs(transacao.valor))}
             </td>
@@ -455,6 +457,7 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
     const consulta = new AbortController();
     consultaExtrato = consulta;
     botao.setAttribute("aria-disabled", "true");
+    status.setAttribute("data-estado", "carregando");
     status.textContent = "Atualizando extrato…";
     if (!manterHistorico) {
         saldo.textContent = "—";
@@ -476,9 +479,11 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
             ? [...transacoes].reverse().map(renderizarLinhaMovimentacao).join("")
             : '<tr><td colspan="3" class="movimentacoes-vazio">Nenhum lançamento encontrado para esta conta.</td></tr>';
         status.textContent = "Extrato atualizado.";
+        status.setAttribute("data-estado", "pronto");
     } catch (erro) {
         if (!consulta.signal.aborted) {
             status.textContent = erro.message;
+            status.setAttribute("data-estado", "erro");
         }
     } finally {
         if (consultaExtrato === consulta) {
@@ -494,14 +499,14 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
 
 async function carregarContasAdmin() {
     const tbody = document.getElementById("tabela-admin-contas");
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px;">Consultando carteira...</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Consultando carteira...</td></tr>';
 
     try {
         const pagina = await apiFetch("/contas?pagina=0&tamanho=50");
         const contas = pagina.itens || pagina.content || [];
 
         if (contas.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px;">Nenhuma conta localizada na base.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Nenhuma conta localizada na base.</td></tr>';
             return;
         }
 
@@ -511,7 +516,7 @@ async function carregarContasAdmin() {
                 <td>${formatarCpf(c.cpf)}</td>
                 <td><span class="tag-tipo">${c.tipo}</span></td>
                 <td>${c.endereco ? `${c.endereco.cidade || c.endereco.localidade || ""}/${c.endereco.estado || c.endereco.uf || ""}` : "-"}</td>
-                <td style="text-align: right; font-weight: 700; color: #FFFFFF;">${formatarMoeda(c.saldo)}</td>
+                <td class="saldo-admin">${formatarMoeda(c.saldo)}</td>
                 <td style="text-align: center;">
                     <div style="display: flex; gap: 6px; justify-content: center;">
                         <button class="btn btn-secondary btn-sm btn-taxa" data-cpf="${c.cpf}">Tarifar</button>
@@ -550,6 +555,7 @@ async function carregarContasAdmin() {
         });
 
     } catch (erro) {
+        tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Não foi possível carregar a carteira.</td></tr>';
         mostrarToast(erro.message, "erro", "Erro no Módulo de Gestão");
     }
 }
