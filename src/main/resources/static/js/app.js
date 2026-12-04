@@ -388,7 +388,7 @@ async function carregarDadosContaCliente() {
         dadosContaAtual = conta;
         atualizarCardsDashboard(conta);
 
-        const extrato = await apiFetch("/contas/me/extrato", { signal });
+        const extrato = await apiFetch("/contas/me/extrato?limite=3", { signal });
         if (signal.aborted) return;
         if (extrato.endereco) {
             dadosContaAtual.endereco = extrato.endereco;

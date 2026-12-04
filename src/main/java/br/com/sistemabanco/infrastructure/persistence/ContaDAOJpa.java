@@ -195,23 +195,33 @@ public class ContaDAOJpa implements ContaDAO {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<ResumoConta> buscarResumoPorCpf(String cpf) {
+        return contaRepository.buscarResumoPorCpf(cpf);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<ContaBancaria> buscarPorCpf(String cpf) {
+        return buscarPorCpf(cpf, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ContaBancaria> buscarPorCpfComTransacoesRecentes(String cpf, int limite) {
+        return buscarPorCpf(cpf, PageRequest.of(0, limite));
+    }
+
+    private Optional<ContaBancaria> buscarPorCpf(String cpf, PageRequest recorte) {
         return contaRepository.findById(cpf)
                 .map(entity -> {
                     ContaBancaria conta = converterParaDominio(entity);
-
-                    List<TransacaoEntity> transacoes =
-                            transacaoRepository
-                                    .findByConta_CpfOrderByDataHoraAscIdAsc(
-                                            entity.getCpf()
-                                    );
+                    List<TransacaoEntity> transacoes = recorte == null
+                            ? transacaoRepository.findByConta_CpfOrderByDataHoraAscIdAsc(cpf)
+                            : transacaoRepository.findByConta_CpfOrderByDataHoraDescIdDesc(cpf, recorte).reversed();
 
                     for (TransacaoEntity transacao : transacoes) {
-                        conta.adicionarTransacaoExistente(
-                                TransacaoPersistenceMapper.toDomain(transacao)
-                        );
+                        conta.adicionarTransacaoExistente(TransacaoPersistenceMapper.toDomain(transacao));
                     }
-
                     return conta;
                 });
     }

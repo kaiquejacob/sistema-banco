@@ -21,5 +21,9 @@ public interface ContaDAO {
 
     long contarContas();
 
+    Optional<ResumoConta> buscarResumoPorCpf(String cpf);
+
     Optional<ContaBancaria> buscarPorCpf(String cpf);
+
+    Optional<ContaBancaria> buscarPorCpfComTransacoesRecentes(String cpf, int limite);
 }

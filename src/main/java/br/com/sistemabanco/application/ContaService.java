@@ -111,6 +111,23 @@ public class ContaService {
                 .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada para o CPF: " + cpfNormalizado));
     }
 
+    @Transactional(readOnly = true)
+    public ResumoConta buscarResumoConta(String cpf) {
+        String cpfNormalizado = validarCpf(cpf);
+        return contaDAO.buscarResumoPorCpf(cpfNormalizado)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada para o CPF: " + cpfNormalizado));
+    }
+
+    @Transactional(readOnly = true)
+    public ContaBancaria buscarContaComTransacoesRecentes(String cpf, int limite) {
+        if (limite < 1 || limite > 100) {
+            throw new IllegalArgumentException("O limite do extrato deve estar entre 1 e 100.");
+        }
+        String cpfNormalizado = validarCpf(cpf);
+        return contaDAO.buscarPorCpfComTransacoesRecentes(cpfNormalizado, limite)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada para o CPF: " + cpfNormalizado));
+    }
+
     private void persistirNovasTransacoes(ContaBancaria conta, int tamanhoAntes) {
         List<Transacao> historico = conta.getHistorico();
         List<Transacao> novas = List.copyOf(historico.subList(tamanhoAntes, historico.size()));

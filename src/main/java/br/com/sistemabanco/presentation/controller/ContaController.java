@@ -77,12 +77,16 @@ public class ContaController {
     })
     @GetMapping("/me")
     public ContaResponse minhaConta(Principal principal) {
-        return ContaResponse.de(contaService.buscarConta(principal.getName()));
+        return ContaResponse.de(contaService.buscarResumoConta(principal.getName()));
     }
 
     @GetMapping("/me/extrato")
-    public ExtratoResponse meuExtrato(Principal principal) {
-        return ExtratoMapper.de(contaService.buscarConta(principal.getName()));
+    public ExtratoResponse meuExtrato(Principal principal, @RequestParam(required = false) String limite) {
+        String cpf = principal.getName();
+        ContaBancaria conta = limite == null
+                ? contaService.buscarConta(cpf)
+                : contaService.buscarContaComTransacoesRecentes(cpf, Integer.parseInt(limite));
+        return ExtratoMapper.de(conta);
     }
 
     @Operation(summary = "Realiza um depósito na conta do cliente autenticado")

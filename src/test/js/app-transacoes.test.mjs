@@ -69,14 +69,17 @@ async function prepararTelas(t, transacoes) {
     const extrato = { ...conta, endereco: null, detalhes: null, transacoes };
     const respostas = new Map([
         ["/contas/me", conta],
-        ["/contas/me/extrato", extrato]
+        ["/contas/me/extrato", extrato],
+        ["/contas/me/extrato?limite=3", { ...extrato, transacoes: transacoes.slice(-3) }]
     ]);
+    const requisicoes = [];
     const { app, elementos } = await prepararApp(t, async caminho => {
+        requisicoes.push(caminho);
         assert.ok(respostas.has(caminho), `Rota inesperada: ${caminho}`);
         return Response.json(respostas.get(caminho));
     });
     await app.carregarDadosContaCliente();
-    return { app, extrato, elementos };
+    return { app, extrato, elementos, requisicoes };
 }
 
 function lancamento(tipo, descricao, dia = 1) {
@@ -132,8 +135,9 @@ for (const saldo of [200, 0]) {
 test("tabelas mantêm a ordem mais recente primeiro e a Visão Geral mostra três lançamentos", async t => {
     const transacoes = casos.slice(0, 4).map(([tipo, descricao], indice) =>
         lancamento(tipo, descricao, indice + 1));
-    const { app, elementos } = await prepararTelas(t, transacoes);
+    const { app, elementos, requisicoes } = await prepararTelas(t, transacoes);
     await app.carregarExtratoCompleto();
+    assert.deepEqual(requisicoes, ["/contas/me", "/contas/me/extrato?limite=3", "/contas/me/extrato"]);
     const tiposExibidos = id => Array.from(
         elementos.get(id).innerHTML.matchAll(/data-tipo="([^"]+)"/g), resultado => resultado[1]);
     const esperados = ["SAQUE", "TRANSFERENCIA_RECEBIDA", "DEPOSITO", "ABERTURA_CONTA"];
@@ -186,7 +190,7 @@ async function prepararTrocaDeConta(t) {
 
 const concluirAtualizacoes = () => new Promise(resolve => setImmediate(resolve));
 
-for (const caminho of ["/contas/me", "/contas/me/extrato"]) {
+for (const caminho of ["/contas/me", "/contas/me/extrato?limite=3"]) {
     test(`Visão Geral ignora resposta antiga de ${caminho} após logout e login de B`, async t => {
         const { a, b, app, extrato, elemento, entrar, sair, adiar } = await prepararTrocaDeConta(t);
         if (caminho === "/contas/me") await entrar(a);
@@ -214,7 +218,7 @@ test("Visão Geral limpa dados de A enquanto o extrato de B demora ou falha", as
     await concluirAtualizacoes();
     assert.match(elemento("tabela-ultimas-movimentacoes").innerHTML, /Depósito Conta A/);
     sair();
-    const pendente = adiar(b, "/contas/me/extrato");
+    const pendente = adiar(b, "/contas/me/extrato?limite=3");
     await entrar(b);
     await pendente.iniciou;
     const verificar = () => {
@@ -246,7 +250,7 @@ test("Visão Geral descarta erro de carregamento substituído sem mostrar toast"
 
 test("Uma resposta 401 da Visão Geral de A não encerra a sessão de B", async t => {
     const { a, b, app, entrar, sair, adiar, totalToasts } = await prepararTrocaDeConta(t);
-    const antiga = adiar(a, "/contas/me/extrato");
+    const antiga = adiar(a, "/contas/me/extrato?limite=3");
     await entrar(a);
     await antiga.iniciou;
     sair();
