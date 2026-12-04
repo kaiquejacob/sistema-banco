@@ -4,6 +4,7 @@ import br.com.sistemabanco.domain.exception.ServicoCepException;
 import br.com.sistemabanco.domain.model.ContaCorrente;
 import br.com.sistemabanco.domain.model.Endereco;
 import br.com.sistemabanco.domain.model.TipoTransacao;
+import br.com.sistemabanco.domain.model.Transacao;
 import br.com.sistemabanco.domain.repository.ContaDAO;
 import br.com.sistemabanco.domain.repository.CredencialDAO;
 import br.com.sistemabanco.domain.service.CepService;
@@ -24,9 +25,11 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.annotation.DirtiesContext;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -149,6 +152,111 @@ class FluxoBancarioIntegracaoTest {
                     .andExpect(jsonPath("$.transacoes[1].tipo").value("TAXA_MANUTENCAO"))
                     .andExpect(jsonPath("$.transacoes[1].descricao").value("Taxa de manutenção"))
                     .andExpect(jsonPath("$.transacoes[1].valor").value(12.00));
+        }
+    }
+
+    @Test
+    void meuExtratoDeveLimitarOsMaisRecentesEDesempatarPorId() throws Exception {
+        var conta = contaDAO.buscarPorCpf(CPF_DEPOSITO).orElseThrow();
+        var momento = LocalDateTime.of(2026, 12, 1, 10, 0);
+        contaDAO.movimentarComTransacao(conta, List.of(
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("20.00"), momento.plusHours(1)),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("10.00"), momento),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("30.00"), momento.plusHours(1)),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("40.00"), momento.plusHours(1)),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("50.00"), momento.plusHours(2))
+        ));
+
+        mvc.perform(get("/contas/me/extrato").param("limite", "3").with(httpBasic(CPF_DEPOSITO, SENHA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cpf").value(CPF_DEPOSITO))
+                .andExpect(jsonPath("$.saldo").value(1000.00))
+                .andExpect(jsonPath("$.endereco.cidade").value("Sao Paulo"))
+                .andExpect(jsonPath("$.transacoes[*].valor").value(contains(30.0, 40.0, 50.0)))
+                .andExpect(jsonPath("$.totalDePaginas").doesNotHaveJsonPath());
+
+        mvc.perform(get("/contas/me/extrato").with(httpBasic(CPF_DEPOSITO, SENHA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transacoes[*].valor").value(contains(10.0, 20.0, 30.0, 40.0, 50.0)));
+    }
+
+    @Test
+    void extratosPaginadosDevemOrdenarPorDataEIdEInformarMetadados() throws Exception {
+        var conta = contaDAO.buscarPorCpf(CPF_DEPOSITO).orElseThrow();
+        var momento = LocalDateTime.of(2026, 12, 1, 10, 0);
+        contaDAO.movimentarComTransacao(conta, List.of(
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("10.00"), momento),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("20.00"), momento),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("5.00"), momento.minusHours(1)),
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("30.00"), momento)
+        ));
+
+        for (boolean admin : List.of(false, true)) {
+            String rota = admin ? "/contas/admin/" + CPF_DEPOSITO + "/extrato" : "/contas/me/extrato";
+            var credenciais = admin ? httpBasic("admin", SENHA_ADMIN) : httpBasic(CPF_DEPOSITO, SENHA);
+
+            mvc.perform(get(rota).param("tamanho", "2").with(credenciais))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.saldo").value(1000.00))
+                    .andExpect(jsonPath("$.endereco.cidade").value("Sao Paulo"))
+                    .andExpect(jsonPath("$.detalhes").isMap())
+                    .andExpect(jsonPath("$.pagina").value(0))
+                    .andExpect(jsonPath("$.tamanho").value(2))
+                    .andExpect(jsonPath("$.total").value(4))
+                    .andExpect(jsonPath("$.totalDePaginas").value(2))
+                    .andExpect(jsonPath("$.transacoes[*].valor").value(contains(30.0, 20.0)));
+
+            mvc.perform(get(rota).param("pagina", "1").param("tamanho", "2").with(credenciais))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pagina").value(1))
+                    .andExpect(jsonPath("$.transacoes[*].valor").value(contains(10.0, 5.0)));
+
+            mvc.perform(get(rota).with(credenciais))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.transacoes[*].valor").value(contains(5.0, 10.0, 20.0, 30.0)))
+                    .andExpect(jsonPath("$.pagina").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.tamanho").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.total").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.totalDePaginas").doesNotHaveJsonPath());
+        }
+    }
+
+    @Test
+    void meuExtratoPaginadoDeveAceitarHistoricoVazioComSaldoZero() throws Exception {
+        mvc.perform(get("/contas/me/extrato").param("pagina", "0").with(httpBasic(CPF_SEM_HISTORICO, SENHA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(0))
+                .andExpect(jsonPath("$.pagina").value(0))
+                .andExpect(jsonPath("$.tamanho").value(20))
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.totalDePaginas").value(0))
+                .andExpect(jsonPath("$.transacoes").isEmpty());
+    }
+
+    @Test
+    void extratosDevemRejeitarPaginacaoInvalidaOuComLimite() throws Exception {
+        for (boolean admin : List.of(false, true)) {
+            String rota = admin ? "/contas/admin/" + CPF_DEPOSITO + "/extrato" : "/contas/me/extrato";
+            var credenciais = admin ? httpBasic("admin", SENHA_ADMIN) : httpBasic(CPF_DEPOSITO, SENHA);
+            for (String[] parametro : List.of(
+                    new String[]{"pagina", "-1"}, new String[]{"pagina", "x"},
+                    new String[]{"tamanho", "0"}, new String[]{"tamanho", "101"},
+                    new String[]{"tamanho", ""})) {
+                mvc.perform(get(rota).param(parametro[0], parametro[1]).with(credenciais))
+                        .andExpect(status().isBadRequest());
+            }
+            for (String parametro : List.of("pagina", "tamanho")) {
+                mvc.perform(get(rota).param("limite", "3").param(parametro, "1").with(credenciais))
+                        .andExpect(status().isBadRequest());
+            }
+        }
+    }
+
+    @Test
+    void meuExtratoDeveRejeitarLimitesInvalidos() throws Exception {
+        for (String limite : List.of("0", "101", "", "3.5")) {
+            mvc.perform(get("/contas/me/extrato").param("limite", limite).with(httpBasic(CPF_DEPOSITO, SENHA)))
+                    .andExpect(status().isBadRequest());
         }
     }
 

@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -124,13 +125,20 @@ class ContaControllerTest {
     // ---- cliente: o CPF vem do Principal ----
 
     @Test
-    void deveMostrarAMinhaConta() throws Exception {
-        when(contaService.buscarConta(CPF)).thenReturn(conta("500.00"));
+    void deveMostrarAMinhaContaSemConsultarHistorico() throws Exception {
+        when(contaService.buscarResumoConta(CPF))
+                .thenReturn(new ResumoConta(CPF, "Maria Souza", TipoConta.CORRENTE, new BigDecimal("500.00")));
 
         mockMvc.perform(get("/contas/me").principal(CLIENTE))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cpf").value(CPF))
                 .andExpect(jsonPath("$.titular").value("Maria Souza"))
-                .andExpect(jsonPath("$.saldo").value(500.00));
+                .andExpect(jsonPath("$.tipo").value("CORRENTE"))
+                .andExpect(jsonPath("$.saldo").value(500.00))
+                .andExpect(jsonPath("$.transacoes").doesNotHaveJsonPath());
+
+        verify(contaService).buscarResumoConta(CPF);
+        verifyNoMoreInteractions(contaService);
     }
 
     @Test

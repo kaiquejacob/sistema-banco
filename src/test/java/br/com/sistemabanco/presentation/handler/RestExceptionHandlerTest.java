@@ -130,7 +130,7 @@ class RestExceptionHandlerTest {
 
     @Test
     void deveRetornar404QuandoAContaNaoExiste() throws Exception {
-        when(contaService.buscarConta(CPF))
+        when(contaService.buscarResumoConta(CPF))
                 .thenThrow(new ContaNaoEncontradaException("Conta não encontrada para o CPF: " + CPF));
 
         mockMvc.perform(get("/contas/me").principal(CLIENTE))
@@ -234,7 +234,7 @@ class RestExceptionHandlerTest {
 
     @Test
     void deveRetornar500SemVazarAMensagemDaExcecao() throws Exception {
-        when(contaService.buscarConta(CPF))
+        when(contaService.buscarResumoConta(CPF))
                 .thenThrow(new RuntimeException("senha do banco: 12345"));
 
         mockMvc.perform(get("/contas/me").principal(CLIENTE))

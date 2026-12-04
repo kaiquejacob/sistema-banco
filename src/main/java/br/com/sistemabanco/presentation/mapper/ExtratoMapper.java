@@ -5,6 +5,7 @@ import br.com.sistemabanco.domain.model.ContaCorrente;
 import br.com.sistemabanco.domain.model.ContaInvestimento;
 import br.com.sistemabanco.domain.model.ContaPoupanca;
 import br.com.sistemabanco.domain.model.Endereco;
+import br.com.sistemabanco.domain.model.PaginaDeExtrato;
 import br.com.sistemabanco.presentation.responses.DetalhesResponse;
 import br.com.sistemabanco.presentation.responses.EnderecoResponse;
 import br.com.sistemabanco.presentation.responses.ExtratoResponse;
@@ -20,6 +21,14 @@ public final class ExtratoMapper {
     }
 
     public static ExtratoResponse de(ContaBancaria conta) {
+        return de(conta, null);
+    }
+
+    public static ExtratoResponse de(PaginaDeExtrato pagina) {
+        return de(pagina.conta(), pagina);
+    }
+
+    private static ExtratoResponse de(ContaBancaria conta, PaginaDeExtrato pagina) {
         List<TransacaoResponse> transacoes = conta.getHistorico().stream()
                 .map(t -> new TransacaoResponse(
                         t.getTipo(), t.getTipo().getDescricao(), t.getValor(), t.getDataHora()))
@@ -32,7 +41,11 @@ public final class ExtratoMapper {
                 conta.getSaldo(),
                 enderecoDe(conta.getEndereco()),
                 transacoes,
-                detalhesDe(conta)
+                detalhesDe(conta),
+                pagina == null ? null : pagina.pagina(),
+                pagina == null ? null : pagina.tamanho(),
+                pagina == null ? null : pagina.total(),
+                pagina == null ? null : pagina.totalDePaginas()
         );
     }
 

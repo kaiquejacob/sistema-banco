@@ -7,14 +7,41 @@ const codigoApp = await readFile(appUrl, "utf8");
 // Carrega o módulo de produção e expõe os pontos de entrada das telas ao teste.
 const moduloApp = codigoApp.replace(/from "(\.\/[^"]+)"/g,
     (_, caminho) => `from "${new URL(caminho, appUrl).href}"`)
-    + "\nexport { carregarDadosContaCliente, carregarExtratoCompleto, configurarNavegacaoAuth, configurarFormularios, dadosContaAtual, estaAutenticado };";
+    + "\nexport { alternarParaApp, ativarSecao, configurarNavegacaoSidebar, carregarDadosContaCliente, carregarExtratoCompleto, configurarNavegacaoAuth, configurarFormularios, dadosContaAtual, estaAutenticado };";
 
 async function prepararApp(t, requisitar, aoMostrarToast) {
     const elementos = new Map();
     t.mock.method(globalThis, "fetch", requisitar);
+    function criarElemento() {
+        const atributos = new Map();
+        const eventos = new Map();
+        return {
+            style: {},
+            dataset: {},
+            children: [],
+            className: "",
+            classList: { add() {}, remove() {} },
+            append(...filhos) { this.children.push(...filhos); },
+            replaceChildren(...filhos) { this.children = filhos; },
+            insertCell() {
+                const celula = criarElemento();
+                this.append(celula);
+                return celula;
+            },
+            closest(seletor) { return this.className.split(" ").includes(seletor.slice(1)) ? this : null; },
+            querySelectorAll() { return []; },
+            addEventListener: (evento, callback) => eventos.set(evento, callback),
+            disparar: (evento, dados = {}) => eventos.get(evento)({ preventDefault() {}, ...dados }),
+            reset() {},
+            setAttribute: (nome, valor) => atributos.set(nome, valor),
+            getAttribute: nome => atributos.get(nome)
+        };
+    }
     const documento = {
+        createElement: criarElemento,
         addEventListener() {},
         querySelectorAll() { return []; },
+        querySelector() { return this.getElementById("sidebar"); },
         getElementById(id) {
             if (id === "toast-container") {
                 assert.ok(aoMostrarToast, "Erro inesperado ao carregar a tela");
@@ -22,17 +49,7 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
                 return null;
             }
             if (!elementos.has(id)) {
-                const atributos = new Map();
-                const eventos = new Map();
-                elementos.set(id, {
-                    style: {},
-                    classList: { add() {}, remove() {} },
-                    addEventListener: (evento, callback) => eventos.set(evento, callback),
-                    disparar: evento => eventos.get(evento)({ preventDefault() {} }),
-                    reset() {},
-                    setAttribute: (nome, valor) => atributos.set(nome, valor),
-                    getAttribute: nome => atributos.get(nome)
-                });
+                elementos.set(id, criarElemento());
             }
             return elementos.get(id);
         }
@@ -50,16 +67,25 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
 async function prepararTelas(t, transacoes) {
     const conta = { cpf: "12345678909", titular: "Cliente Teste", tipo: "CORRENTE", saldo: 100 };
     const extrato = { ...conta, endereco: null, detalhes: null, transacoes };
+    const extratoPaginado = () => ({
+        ...extrato,
+        transacoes: [...extrato.transacoes].reverse(),
+        pagina: 0,
+        totalDePaginas: extrato.transacoes.length ? 1 : 0
+    });
     const respostas = new Map([
         ["/contas/me", conta],
-        ["/contas/me/extrato", extrato]
+        ["/contas/me/extrato?limite=3", { ...extrato, transacoes: transacoes.slice(-3) }]
     ]);
+    const requisicoes = [];
     const { app, elementos } = await prepararApp(t, async caminho => {
+        requisicoes.push(caminho);
+        if (caminho === "/contas/me/extrato?pagina=0&tamanho=20") return Response.json(extratoPaginado());
         assert.ok(respostas.has(caminho), `Rota inesperada: ${caminho}`);
         return Response.json(respostas.get(caminho));
     });
     await app.carregarDadosContaCliente();
-    return { app, extrato, elementos };
+    return { app, extrato, elementos, requisicoes };
 }
 
 function lancamento(tipo, descricao, dia = 1) {
@@ -115,8 +141,9 @@ for (const saldo of [200, 0]) {
 test("tabelas mantêm a ordem mais recente primeiro e a Visão Geral mostra três lançamentos", async t => {
     const transacoes = casos.slice(0, 4).map(([tipo, descricao], indice) =>
         lancamento(tipo, descricao, indice + 1));
-    const { app, elementos } = await prepararTelas(t, transacoes);
+    const { app, elementos, requisicoes } = await prepararTelas(t, transacoes);
     await app.carregarExtratoCompleto();
+    assert.deepEqual(requisicoes, ["/contas/me", "/contas/me/extrato?limite=3", "/contas/me/extrato?pagina=0&tamanho=20"]);
     const tiposExibidos = id => Array.from(
         elementos.get(id).innerHTML.matchAll(/data-tipo="([^"]+)"/g), resultado => resultado[1]);
     const esperados = ["SAQUE", "TRANSFERENCIA_RECEBIDA", "DEPOSITO", "ABERTURA_CONTA"];
@@ -144,7 +171,11 @@ async function prepararTrocaDeConta(t) {
             return pendencia.resposta;
         }
         const conta = cpf === a.cpf ? a : b;
-        return Response.json(caminho === "/contas/me" ? conta : extrato(conta));
+        if (caminho === "/contas/me") return Response.json(conta);
+        const dadosExtrato = extrato(conta);
+        return Response.json(caminho.includes("?pagina=")
+            ? { ...dadosExtrato, pagina: 0, totalDePaginas: 1 }
+            : dadosExtrato);
     }, () => toasts++);
     app.configurarNavegacaoAuth();
     app.configurarFormularios();
@@ -169,7 +200,7 @@ async function prepararTrocaDeConta(t) {
 
 const concluirAtualizacoes = () => new Promise(resolve => setImmediate(resolve));
 
-for (const caminho of ["/contas/me", "/contas/me/extrato"]) {
+for (const caminho of ["/contas/me", "/contas/me/extrato?limite=3"]) {
     test(`Visão Geral ignora resposta antiga de ${caminho} após logout e login de B`, async t => {
         const { a, b, app, extrato, elemento, entrar, sair, adiar } = await prepararTrocaDeConta(t);
         if (caminho === "/contas/me") await entrar(a);
@@ -197,7 +228,7 @@ test("Visão Geral limpa dados de A enquanto o extrato de B demora ou falha", as
     await concluirAtualizacoes();
     assert.match(elemento("tabela-ultimas-movimentacoes").innerHTML, /Depósito Conta A/);
     sair();
-    const pendente = adiar(b, "/contas/me/extrato");
+    const pendente = adiar(b, "/contas/me/extrato?limite=3");
     await entrar(b);
     await pendente.iniciou;
     const verificar = () => {
@@ -229,7 +260,7 @@ test("Visão Geral descarta erro de carregamento substituído sem mostrar toast"
 
 test("Uma resposta 401 da Visão Geral de A não encerra a sessão de B", async t => {
     const { a, b, app, entrar, sair, adiar, totalToasts } = await prepararTrocaDeConta(t);
-    const antiga = adiar(a, "/contas/me/extrato");
+    const antiga = adiar(a, "/contas/me/extrato?limite=3");
     await entrar(a);
     await antiga.iniciou;
     sair();
@@ -263,9 +294,257 @@ test("Extrato anuncia a atualização e ignora novo acionamento até receber a r
         await app.carregarExtratoCompleto();
         assert.equal(requisitar.mock.callCount(), 1);
     } finally {
-        responder(Response.json(extrato));
+        responder(Response.json({ ...extrato, pagina: 0, totalDePaginas: 0 }));
         await primeiraConsulta;
     }
     assert.equal(botao.getAttribute("aria-disabled"), "false");
     assert.equal(status.textContent, "Extrato atualizado.");
+});
+
+
+test("Extrato navega, atualiza a página atual e preserva a lista quando a troca falha", async t => {
+    const requisicoes = [];
+    const rota = pagina => "/contas/me/extrato?pagina=" + pagina + "&tamanho=20";
+    let falhar = false;
+    const { app, elemento } = await prepararApp(t, async caminho => {
+        requisicoes.push(caminho);
+        if (falhar) return Response.json({ detail: "Falha simulada" }, { status: 503 });
+        const pagina = caminho === rota(0) ? 0 : 1;
+        assert.equal(caminho, rota(pagina));
+        return Response.json({
+            saldo: 0,
+            pagina,
+            totalDePaginas: 2,
+            transacoes: pagina === 0
+                ? [lancamento("DEPOSITO", "Mais recente"), lancamento("DEPOSITO", "Segundo")]
+                : [lancamento("DEPOSITO", "Mais antigo")]
+        });
+    });
+    app.configurarNavegacaoSidebar();
+    await app.carregarExtratoCompleto();
+    const anterior = elemento("btn-extrato-anterior");
+    const proxima = elemento("btn-extrato-proxima");
+    const indicador = elemento("extrato-pagina");
+    const tabela = elemento("tabela-extrato-completo");
+
+    assert.equal(anterior.disabled, true);
+    assert.equal(proxima.disabled, false);
+    assert.match(tabela.innerHTML, /Mais recente[\s\S]*Segundo/);
+    proxima.disparar("click");
+    proxima.disparar("click");
+    await concluirAtualizacoes();
+    assert.deepEqual(requisicoes, [rota(0), rota(1)]);
+    assert.match(indicador.textContent, /2 de 2/);
+    assert.equal(anterior.disabled, false);
+    assert.equal(proxima.disabled, true);
+
+    elemento("btn-atualizar-extrato").disparar("click");
+    await concluirAtualizacoes();
+    assert.equal(requisicoes.at(-1), rota(1));
+    assert.match(tabela.innerHTML, /Mais antigo/);
+
+    falhar = true;
+    anterior.disparar("click");
+    await concluirAtualizacoes();
+    assert.match(indicador.textContent, /2 de 2/);
+    assert.match(tabela.innerHTML, /Mais antigo/);
+    assert.equal(elemento("extrato-status").textContent, "Falha simulada");
+    falhar = false;
+
+    anterior.disparar("click");
+    await concluirAtualizacoes();
+    assert.match(indicador.textContent, /1 de 2/);
+    proxima.disparar("click");
+    await concluirAtualizacoes();
+    app.ativarSecao("secao-dashboard");
+    app.ativarSecao("secao-extrato");
+    await concluirAtualizacoes();
+    assert.equal(requisicoes.at(-1), rota(0));
+    assert.match(indicador.textContent, /1 de 2/);
+});
+
+test("Extrato ignora a página da sessão anterior após o logout", async t => {
+    const { a, b, app, extrato, elemento, entrar, sair, adiar } = await prepararTrocaDeConta(t);
+    await entrar(a);
+    const antiga = adiar(a, "/contas/me/extrato?pagina=0&tamanho=20");
+    app.ativarSecao("secao-extrato");
+    await antiga.iniciou;
+
+    sair();
+    await entrar(b);
+    app.ativarSecao("secao-extrato");
+    await concluirAtualizacoes();
+    antiga.responder(Response.json({ ...extrato(a), pagina: 0, totalDePaginas: 4 }));
+    await concluirAtualizacoes();
+
+    assert.match(elemento("tabela-extrato-completo").innerHTML, /Conta B/);
+    assert.doesNotMatch(elemento("tabela-extrato-completo").innerHTML, /Conta A/);
+    assert.match(elemento("extrato-pagina").textContent, /1 de 1/);
+});
+
+function respostaCarteira(contas, pagina) {
+    return Response.json({
+        itens: contas.slice(pagina * 50, (pagina + 1) * 50),
+        pagina,
+        tamanho: 50,
+        total: contas.length,
+        totalDePaginas: Math.ceil(contas.length / 50)
+    });
+}
+
+function contasDaCarteira() {
+    return Array.from({ length: 51 }, (_, indice) => ({
+        cpf: String(indice + 1).padStart(11, "0"),
+        titular: "Titular " + (indice + 1),
+        tipo: "CORRENTE",
+        saldo: 1000 - indice
+    }));
+}
+
+test("Carteira navega entre duas páginas, bloqueia cliques duplicados e reabre na primeira", async t => {
+    const contas = contasDaCarteira();
+    const requisicoes = [];
+    const segundaPagina = Promise.withResolvers();
+    const rota = pagina => "/contas?pagina=" + pagina + "&tamanho=50";
+    const { app, elemento } = await prepararApp(t, caminho => {
+        requisicoes.push(caminho);
+        if (caminho === rota(1)) return segundaPagina.promise.then(() => respostaCarteira(contas, 1));
+        assert.equal(caminho, rota(0));
+        return Promise.resolve(respostaCarteira(contas, 0));
+    });
+    app.configurarNavegacaoSidebar();
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+
+    const anterior = elemento("btn-admin-anterior");
+    const proxima = elemento("btn-admin-proxima");
+    const indicador = elemento("admin-pagina");
+    const tbody = elemento("tabela-admin-contas");
+    assert.deepEqual(requisicoes, [rota(0)]);
+    assert.equal(indicador.textContent, "Página 1 de 2");
+    assert.equal(anterior.disabled, true);
+    assert.equal(proxima.disabled, false);
+    assert.equal(tbody.children.length, 50);
+
+    proxima.disparar("click");
+    proxima.disparar("click");
+    elemento("btn-atualizar-admin").disparar("click");
+    assert.equal(anterior.disabled, true);
+    assert.equal(proxima.disabled, true);
+    assert.equal(titularDaLinha(tbody.children.at(-1)), "Titular 50");
+    assert.deepEqual(requisicoes, [rota(0), rota(1)]);
+
+    segundaPagina.resolve();
+    await concluirAtualizacoes();
+    assert.equal(indicador.textContent, "Página 2 de 2");
+    assert.equal(anterior.disabled, false);
+    assert.equal(proxima.disabled, true);
+    assert.equal(titularDaLinha(tbody.children[0]), "Titular 51");
+    assert.equal(tbody.children.length, 1);
+
+    anterior.disparar("click");
+    await concluirAtualizacoes();
+    assert.equal(indicador.textContent, "Página 1 de 2");
+    assert.deepEqual(requisicoes, [rota(0), rota(1), rota(0)]);
+
+    proxima.disparar("click");
+    await concluirAtualizacoes();
+    app.ativarSecao("secao-dashboard");
+    app.ativarSecao("secao-admin-contas");
+    await concluirAtualizacoes();
+    assert.equal(indicador.textContent, "Página 1 de 2");
+    assert.deepEqual(requisicoes.slice(-2), [rota(1), rota(0)]);
+});
+
+test("Carteira mantém a página exibida quando a troca falha", async t => {
+    const contas = contasDaCarteira();
+    let erros = 0;
+    const { app, elemento } = await prepararApp(t, async caminho => {
+        if (caminho.includes("pagina=1")) {
+            return Response.json({ detail: "Falha ao carregar a página" }, { status: 500 });
+        }
+        return respostaCarteira(contas, 0);
+    }, () => erros++);
+    app.ativarSecao("secao-dashboard");
+    app.configurarNavegacaoSidebar();
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+
+    const tbody = elemento("tabela-admin-contas");
+    const paginaAnterior = tbody.children;
+    elemento("btn-admin-proxima").disparar("click");
+    await concluirAtualizacoes();
+
+    assert.equal(elemento("admin-pagina").textContent, "Página 1 de 2");
+    assert.equal(tbody.children, paginaAnterior);
+    assert.equal(elemento("btn-admin-anterior").disabled, true);
+    assert.equal(elemento("btn-admin-proxima").disabled, false);
+    assert.equal(erros, 1);
+});
+
+test("Carteira retorna à página anterior ao excluir o último item da última página", async t => {
+    const contas = contasDaCarteira();
+    const ultimoCpf = contas.at(-1).cpf;
+    const requisicoes = [];
+    const confirmOriginal = Object.getOwnPropertyDescriptor(globalThis, "confirm");
+    Object.defineProperty(globalThis, "confirm", { configurable: true, value: () => true });
+    t.after(() => {
+        if (confirmOriginal) Object.defineProperty(globalThis, "confirm", confirmOriginal);
+        else delete globalThis.confirm;
+    });
+    const { app, elemento } = await prepararApp(t, async (caminho, opcoes) => {
+        requisicoes.push(caminho);
+        if (opcoes.method === "DELETE") {
+            assert.equal(caminho, "/contas/admin/" + ultimoCpf);
+            contas.pop();
+            return new Response(null, { status: 204 });
+        }
+        const pagina = Number(new URLSearchParams(caminho.split("?")[1]).get("pagina"));
+        return respostaCarteira(contas, pagina);
+    }, () => {});
+    app.ativarSecao("secao-dashboard");
+    app.configurarNavegacaoSidebar();
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+    elemento("btn-admin-proxima").disparar("click");
+    await concluirAtualizacoes();
+
+    const tbody = elemento("tabela-admin-contas");
+    assert.equal(titularDaLinha(tbody.children[0]), "Titular 51");
+    const botao = tbody.children[0].children[4].children[0];
+    assert.equal(botao.dataset.cpf, ultimoCpf);
+    tbody.disparar("click", { target: botao });
+    await concluirAtualizacoes();
+
+    assert.deepEqual(requisicoes.slice(-3), [
+        "/contas/admin/" + ultimoCpf,
+        "/contas?pagina=1&tamanho=50",
+        "/contas?pagina=0&tamanho=50"
+    ]);
+    assert.equal(elemento("admin-pagina").textContent, "Página 1 de 1");
+    assert.equal(elemento("btn-admin-anterior").disabled, true);
+    assert.equal(elemento("btn-admin-proxima").disabled, true);
+    assert.equal(titularDaLinha(tbody.children.at(-1)), "Titular 50");
+    assert.ok(tbody.children.every(linha => titularDaLinha(linha) !== "Titular 51"));
+});
+
+
+function titularDaLinha(linha) {
+    return linha.children[0].children[0].textContent;
+}
+
+test("Carteira insere o nome do titular literalmente como texto", async t => {
+    const titular = "Ana <Silva> & Reis";
+    const [conta] = contasDaCarteira();
+    const { app, elemento } = await prepararApp(t, async () =>
+        respostaCarteira([{ ...conta, titular }], 0), () => {});
+    app.ativarSecao("secao-dashboard");
+    app.alternarParaApp(true);
+    await concluirAtualizacoes();
+
+    const tbody = elemento("tabela-admin-contas");
+    assert.equal(tbody.children.length, 1);
+    const nome = tbody.children[0].children[0].children[0];
+    assert.equal(nome.textContent, titular);
+    assert.equal(nome.children.length, 0);
 });

@@ -6,6 +6,9 @@ let dadosContaAtual = null;
 let perfilAdmin = false;
 let consultaDashboard = null;
 let consultaExtrato = null;
+let paginaExtrato = 0;
+let totalPaginasExtrato = 0;
+let carteiraAdmin = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     configurarNavegacaoAuth();
@@ -46,8 +49,8 @@ function configurarNavegacaoAuth() {
         limparCredenciais();
         consultaDashboard?.abort();
         consultaDashboard = null;
-        consultaExtrato?.abort();
-        consultaExtrato = null;
+        fecharExtrato();
+        fecharCarteiraAdmin();
         dadosContaAtual = null;
         perfilAdmin = false;
         document.getElementById("tela-app").style.display = "none";
@@ -56,7 +59,7 @@ function configurarNavegacaoAuth() {
         document.getElementById("extrato-saldo-atual").textContent = "—";
         document.getElementById("tabela-extrato-completo").innerHTML = "";
         document.getElementById("extrato-status").textContent = "";
-        document.getElementById("btn-atualizar-extrato").setAttribute("aria-disabled", "false");
+        atualizarControlesExtrato();
         document.getElementById("toast-container")?.replaceChildren();
         document.getElementById("tela-auth").style.display = "flex";
         document.getElementById("form-login").reset();
@@ -80,7 +83,6 @@ function alternarParaApp(ehAdmin) {
         document.getElementById("user-detalhe").textContent = "Módulo de Gestão";
 
         ativarSecao("secao-admin-contas", "Gestão de Contas");
-        carregarContasAdmin();
     } else {
         adminGroup.style.display = "none";
         userBadge.textContent = "CLIENTE";
@@ -129,11 +131,34 @@ function configurarNavegacaoSidebar() {
     });
 
     document.getElementById("btn-atualizar-extrato")?.addEventListener("click", () => {
-        carregarExtratoCompleto({ manterHistorico: true });
+        carregarExtratoCompleto();
+    });
+    document.getElementById("btn-extrato-anterior").addEventListener("click", () => {
+        if (paginaExtrato > 0) carregarExtratoCompleto({ pagina: paginaExtrato - 1 });
+    });
+    document.getElementById("btn-extrato-proxima").addEventListener("click", () => {
+        if (paginaExtrato + 1 < totalPaginasExtrato) carregarExtratoCompleto({ pagina: paginaExtrato + 1 });
     });
 
-    document.getElementById("btn-atualizar-admin")?.addEventListener("click", () => {
+    document.getElementById("btn-atualizar-admin").addEventListener("click", () => {
         carregarContasAdmin();
+    });
+    document.getElementById("btn-admin-anterior").addEventListener("click", () => {
+        if (carteiraAdmin?.pagina > 0) carregarContasAdmin(carteiraAdmin.pagina - 1);
+    });
+    document.getElementById("btn-admin-proxima").addEventListener("click", () => {
+        if (carteiraAdmin && carteiraAdmin.pagina + 1 < carteiraAdmin.totalDePaginas) {
+            carregarContasAdmin(carteiraAdmin.pagina + 1);
+        }
+    });
+    document.getElementById("tabela-admin-contas").addEventListener("click", evento => {
+        const botao = evento.target.closest(".btn-remover");
+        if (!botao || !carteiraAdmin || carteiraAdmin.ocupada) return;
+
+        const { cpf } = botao.dataset;
+        if (confirm(`Confirma o encerramento da conta do CPF ${formatarCpf(cpf)}?`)) {
+            carregarContasAdmin(carteiraAdmin.pagina, cpf);
+        }
     });
 }
 
@@ -172,10 +197,20 @@ function ativarSecao(secaoId, titulo, moverFoco = false) {
         if (moverFoco) tituloPagina.focus();
     }
 
+    if (secaoId !== "secao-admin-contas") fecharCarteiraAdmin();
+    if (secaoId !== "secao-extrato") fecharExtrato();
+
     if (secaoId === "secao-extrato" && !perfilAdmin) {
-        carregarExtratoCompleto();
+        carregarExtratoCompleto({ pagina: 0, manterHistorico: false });
     } else if (secaoId === "secao-admin-contas" && perfilAdmin) {
-        carregarContasAdmin();
+        carteiraAdmin ??= {
+            controller: new AbortController(),
+            pagina: 0,
+            totalDePaginas: 0,
+            carregada: false,
+            ocupada: false
+        };
+        carregarContasAdmin(0);
     }
 }
 
@@ -361,7 +396,7 @@ async function carregarDadosContaCliente() {
         dadosContaAtual = conta;
         atualizarCardsDashboard(conta);
 
-        const extrato = await apiFetch("/contas/me/extrato", { signal });
+        const extrato = await apiFetch("/contas/me/extrato?limite=3", { signal });
         if (signal.aborted) return;
         if (extrato.endereco) {
             dadosContaAtual.endereco = extrato.endereco;
@@ -447,25 +482,43 @@ function renderizarTabelaUltimasMovimentacoes(transacoes) {
     tbody.innerHTML = [...transacoes].reverse().slice(0, 3).map(renderizarLinhaMovimentacao).join("");
 }
 
-async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
+function fecharExtrato() {
+    consultaExtrato?.abort();
+    consultaExtrato = null;
+    paginaExtrato = 0;
+    totalPaginasExtrato = 0;
+}
+
+function atualizarControlesExtrato() {
+    const carregando = consultaExtrato !== null;
+    const indicador = document.getElementById("extrato-pagina");
+    const rotulo = totalPaginasExtrato > 0 ? `Página ${paginaExtrato + 1} de ${totalPaginasExtrato}` : "";
+    if (indicador.textContent !== rotulo) indicador.textContent = rotulo;
+    document.getElementById("btn-extrato-anterior").disabled = carregando || paginaExtrato === 0;
+    document.getElementById("btn-extrato-proxima").disabled = carregando || paginaExtrato + 1 >= totalPaginasExtrato;
+    document.getElementById("btn-atualizar-extrato").setAttribute("aria-disabled", String(carregando));
+}
+
+async function carregarExtratoCompleto({ pagina = paginaExtrato, manterHistorico = true } = {}) {
     if (consultaExtrato) return;
 
     const tbody = document.getElementById("tabela-extrato-completo");
     const saldo = document.getElementById("extrato-saldo-atual");
-    const botao = document.getElementById("btn-atualizar-extrato");
     const status = document.getElementById("extrato-status");
     const consulta = new AbortController();
     consultaExtrato = consulta;
-    botao.setAttribute("aria-disabled", "true");
     status.setAttribute("data-estado", "carregando");
     status.textContent = "Atualizando extrato…";
     if (!manterHistorico) {
+        paginaExtrato = 0;
+        totalPaginasExtrato = 0;
         saldo.textContent = "—";
         tbody.innerHTML = "";
     }
 
+    atualizarControlesExtrato();
     try {
-        const extrato = await apiFetch("/contas/me/extrato", { signal: consulta.signal });
+        const extrato = await apiFetch(`/contas/me/extrato?pagina=${pagina}&tamanho=20`, { signal: consulta.signal });
         if (consulta.signal.aborted) return;
         saldo.textContent = formatarMoeda(extrato.saldo);
 
@@ -476,8 +529,10 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
 
         const transacoes = extrato.transacoes || [];
         tbody.innerHTML = transacoes.length
-            ? [...transacoes].reverse().map(renderizarLinhaMovimentacao).join("")
+            ? transacoes.map(renderizarLinhaMovimentacao).join("")
             : '<tr><td colspan="3" class="movimentacoes-vazio">Nenhum lançamento encontrado para esta conta.</td></tr>';
+        paginaExtrato = extrato.pagina;
+        totalPaginasExtrato = extrato.totalDePaginas;
         status.textContent = "Extrato atualizado.";
         status.setAttribute("data-estado", "pronto");
     } catch (erro) {
@@ -488,7 +543,7 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
     } finally {
         if (consultaExtrato === consulta) {
             consultaExtrato = null;
-            botao.setAttribute("aria-disabled", "false");
+            atualizarControlesExtrato();
         }
     }
 }
@@ -497,51 +552,104 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
    6. CARREGAMENTO DE DADOS: ADMINISTRADOR
    ========================================================================== */
 
-async function carregarContasAdmin() {
+function fecharCarteiraAdmin() {
+    carteiraAdmin?.controller.abort();
+    carteiraAdmin = null;
+}
+
+function atualizarControlesCarteira(carteira, tbody) {
+    const { pagina, totalDePaginas, ocupada } = carteira;
+    document.getElementById("admin-pagina").textContent = totalDePaginas > 0
+        ? `Página ${pagina + 1} de ${totalDePaginas}`
+        : "";
+    document.getElementById("btn-admin-anterior").disabled = ocupada || pagina <= 0;
+    document.getElementById("btn-admin-proxima").disabled = ocupada || pagina + 1 >= totalDePaginas;
+    document.getElementById("btn-atualizar-admin").disabled = ocupada;
+    tbody.setAttribute("aria-busy", String(ocupada));
+    tbody.querySelectorAll(".btn-remover").forEach(botao => {
+        botao.disabled = ocupada;
+    });
+}
+
+function buscarPaginaCarteira(pagina, signal) {
+    return apiFetch(`/contas?pagina=${pagina}&tamanho=50`, { signal });
+}
+
+function criarLinhaContaAdmin(conta) {
+    const linha = document.createElement("tr");
+    const titular = document.createElement("strong");
+    titular.textContent = conta.titular;
+    linha.insertCell().append(titular);
+    linha.insertCell().textContent = formatarCpf(conta.cpf);
+
+    const tipo = document.createElement("span");
+    tipo.className = "tag-tipo";
+    tipo.textContent = conta.tipo;
+    linha.insertCell().append(tipo);
+
+    const saldo = linha.insertCell();
+    saldo.className = "saldo-admin";
+    saldo.textContent = formatarMoeda(conta.saldo);
+
+    const encerrar = document.createElement("button");
+    encerrar.type = "button";
+    encerrar.className = "btn btn-danger btn-sm btn-remover";
+    encerrar.dataset.cpf = conta.cpf;
+    encerrar.textContent = "Encerrar";
+
+    const operacoes = linha.insertCell();
+    operacoes.style.textAlign = "center";
+    operacoes.append(encerrar);
+    return linha;
+}
+
+async function carregarContasAdmin(pagina = carteiraAdmin?.pagina, cpfParaEncerrar) {
+    const carteira = carteiraAdmin;
+    if (!carteira || carteira.ocupada) return;
+
     const tbody = document.getElementById("tabela-admin-contas");
-    tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Consultando carteira...</td></tr>';
+    const { signal } = carteira.controller;
+    carteira.ocupada = true;
+    if (!carteira.carregada) {
+        tbody.innerHTML = '<tr><td colspan="5" class="movimentacoes-vazio">Consultando carteira...</td></tr>';
+    }
+    atualizarControlesCarteira(carteira, tbody);
 
+    let tituloErro = "Erro no Módulo de Gestão";
     try {
-        const pagina = await apiFetch("/contas?pagina=0&tamanho=50");
-        const contas = pagina.itens || pagina.content || [];
-
-        if (contas.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Nenhuma conta localizada na base.</td></tr>';
-            return;
+        if (cpfParaEncerrar) {
+            tituloErro = "Não foi possível encerrar a conta";
+            await apiFetch(`/contas/admin/${cpfParaEncerrar}`, { method: "DELETE", signal });
+            if (signal.aborted) return;
+            mostrarToast("Conta encerrada com sucesso.", "sucesso");
+            tituloErro = "Erro no Módulo de Gestão";
         }
 
-        tbody.innerHTML = contas.map(c => `
-            <tr>
-                <td><strong>${c.titular}</strong><br><small style="color: var(--text-muted)">${c.email || ""}</small></td>
-                <td>${formatarCpf(c.cpf)}</td>
-                <td><span class="tag-tipo">${c.tipo}</span></td>
-                <td>${c.endereco ? `${c.endereco.cidade || c.endereco.localidade || ""}/${c.endereco.estado || c.endereco.uf || ""}` : "-"}</td>
-                <td class="saldo-admin">${formatarMoeda(c.saldo)}</td>
-                <td style="text-align: center;">
-                    <div style="display: flex; gap: 6px; justify-content: center;">
-                        <button class="btn btn-danger btn-sm btn-remover" data-cpf="${c.cpf}">Encerrar</button>
-                    </div>
-                </td>
-            </tr>
-        `).join("");
+        let resposta = await buscarPaginaCarteira(pagina, signal);
+        if (resposta.itens.length === 0 && resposta.pagina > 0 && resposta.pagina >= resposta.totalDePaginas) {
+            resposta = await buscarPaginaCarteira(Math.max(0, resposta.totalDePaginas - 1), signal);
+        }
+        if (signal.aborted) return;
 
-        tbody.querySelectorAll(".btn-remover").forEach(btn => {
-            btn.addEventListener("click", async () => {
-                const cpf = btn.getAttribute("data-cpf");
-                if (!confirm(`Confirma o encerramento da conta do CPF ${formatarCpf(cpf)}?`)) return;
-
-                try {
-                    await apiFetch(`/contas/admin/${cpf}`, { method: "DELETE" });
-                    mostrarToast("Conta encerrada com sucesso.", "sucesso");
-                    carregarContasAdmin();
-                } catch (erro) {
-                    mostrarToast(erro.message, "erro", "Não foi possível encerrar a conta");
-                }
-            });
-        });
-
+        const contas = resposta.itens;
+        if (contas.length) {
+            tbody.replaceChildren(...contas.map(criarLinhaContaAdmin));
+        } else {
+            tbody.innerHTML = '<tr><td colspan="5" class="movimentacoes-vazio">Nenhuma conta localizada na base.</td></tr>';
+        }
+        carteira.pagina = resposta.pagina;
+        carteira.totalDePaginas = resposta.totalDePaginas;
+        carteira.carregada = true;
     } catch (erro) {
-        tbody.innerHTML = '<tr><td colspan="6" class="movimentacoes-vazio">Não foi possível carregar a carteira.</td></tr>';
-        mostrarToast(erro.message, "erro", "Erro no Módulo de Gestão");
+        if (signal.aborted) return;
+        if (!carteira.carregada) {
+            tbody.innerHTML = '<tr><td colspan="5" class="movimentacoes-vazio">Não foi possível carregar a carteira.</td></tr>';
+        }
+        mostrarToast(erro.message, "erro", tituloErro);
+    } finally {
+        if (!signal.aborted) {
+            carteira.ocupada = false;
+            atualizarControlesCarteira(carteira, tbody);
+        }
     }
 }

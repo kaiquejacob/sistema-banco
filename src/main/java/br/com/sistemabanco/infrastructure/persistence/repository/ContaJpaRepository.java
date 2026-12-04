@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ContaJpaRepository
         extends JpaRepository<ContaEntity, String> {
@@ -15,4 +16,9 @@ public interface ContaJpaRepository
             + "c.cpf, c.titular, c.tipo, c.saldo) "
             + "from ContaEntity c order by c.saldo desc, c.cpf asc")
     List<ResumoConta> listarResumosPorSaldo(Pageable pageable);
+
+    @Query("select new br.com.sistemabanco.domain.model.ResumoConta("
+            + "c.cpf, c.titular, c.tipo, c.saldo) "
+            + "from ContaEntity c where c.cpf = :cpf")
+    Optional<ResumoConta> buscarResumoPorCpf(String cpf);
 }

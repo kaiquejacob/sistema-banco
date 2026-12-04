@@ -1429,6 +1429,25 @@ tr:hover td {
     display: none;
 }
 
+.paginacao-tabela {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+#secao-admin-contas .btn:disabled,
+.paginacao-tabela .btn:disabled {
+    opacity: .55;
+    cursor: default;
+    pointer-events: none;
+}
+
 .saldo-admin {
     text-align: right;
     color: var(--text);

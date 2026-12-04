@@ -280,6 +280,11 @@
                             </tr></thead>
                             <tbody id="tabela-extrato-completo"></tbody>
                         </table>
+                        <nav class="paginacao-tabela" aria-label="Páginas do extrato">
+                            <button id="btn-extrato-anterior" type="button" class="btn btn-secondary btn-sm" disabled>Anterior</button>
+                            <span id="extrato-pagina" role="status"></span>
+                            <button id="btn-extrato-proxima" type="button" class="btn btn-secondary btn-sm" disabled>Próxima</button>
+                        </nav>
                     </div>
                 </section>
 
@@ -353,29 +358,32 @@
                         <div class="tabela-cabecalho">
                             <div>
                                 <h3>Carteira Geral de Contas (Ordenadas por Saldo)</h3>
-                                <p class="painel-subtexto">Controle corporativo e aplicação de tarifas</p>
                             </div>
-                            <button id="btn-atualizar-admin" class="btn btn-secondary btn-sm">
+                            <button id="btn-atualizar-admin" type="button" class="btn btn-secondary btn-sm">
                                 Atualizar Carteira
                             </button>
                         </div>
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Titular / Contato</th>
+                                    <th>Titular</th>
                                     <th>CPF</th>
                                     <th>Tipo de Conta</th>
-                                    <th>Praça / Estado</th>
                                     <th style="text-align: right;">Saldo</th>
                                     <th style="text-align: center;">Operações</th>
                                 </tr>
                             </thead>
                             <tbody id="tabela-admin-contas">
                                 <tr>
-                                    <td colspan="6" class="movimentacoes-vazio">Carregando dados...</td>
+                                    <td colspan="5" class="movimentacoes-vazio">Carregando dados...</td>
                                 </tr>
                             </tbody>
                         </table>
+                        <nav class="paginacao-tabela" aria-label="Páginas da carteira">
+                            <button id="btn-admin-anterior" type="button" class="btn btn-secondary btn-sm" disabled>Anterior</button>
+                            <span id="admin-pagina" role="status"></span>
+                            <button id="btn-admin-proxima" type="button" class="btn btn-secondary btn-sm" disabled>Próxima</button>
+                        </nav>
                     </div>
                 </section>
 
