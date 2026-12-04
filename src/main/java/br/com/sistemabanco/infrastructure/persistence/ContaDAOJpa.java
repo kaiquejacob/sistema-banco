@@ -211,19 +211,34 @@ public class ContaDAOJpa implements ContaDAO {
         return buscarPorCpf(cpf, PageRequest.of(0, limite));
     }
 
-    private Optional<ContaBancaria> buscarPorCpf(String cpf, PageRequest recorte) {
-        return contaRepository.findById(cpf)
-                .map(entity -> {
-                    ContaBancaria conta = converterParaDominio(entity);
-                    List<TransacaoEntity> transacoes = recorte == null
-                            ? transacaoRepository.findByConta_CpfOrderByDataHoraAscIdAsc(cpf)
-                            : transacaoRepository.findByConta_CpfOrderByDataHoraDescIdDesc(cpf, recorte).reversed();
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PaginaDeExtrato> buscarExtratoPaginado(String cpf, int pagina, int tamanho) {
+        return contaRepository.findById(cpf).map(entity -> {
+            PageRequest recorte = PageRequest.of(pagina, tamanho);
+            long total = transacaoRepository.countByConta_Cpf(cpf);
+            List<TransacaoEntity> transacoes = recorte.getOffset() < total
+                    ? transacaoRepository.findByConta_CpfOrderByDataHoraDescIdDesc(cpf, recorte)
+                    : List.of();
+            return new PaginaDeExtrato(contaComHistorico(entity, transacoes), total, pagina, tamanho);
+        });
+    }
 
-                    for (TransacaoEntity transacao : transacoes) {
-                        conta.adicionarTransacaoExistente(TransacaoPersistenceMapper.toDomain(transacao));
-                    }
-                    return conta;
-                });
+    private Optional<ContaBancaria> buscarPorCpf(String cpf, PageRequest recorte) {
+        return contaRepository.findById(cpf).map(entity -> {
+            List<TransacaoEntity> transacoes = recorte == null
+                    ? transacaoRepository.findByConta_CpfOrderByDataHoraAscIdAsc(cpf)
+                    : transacaoRepository.findByConta_CpfOrderByDataHoraDescIdDesc(cpf, recorte).reversed();
+            return contaComHistorico(entity, transacoes);
+        });
+    }
+
+    private ContaBancaria contaComHistorico(ContaEntity entity, List<TransacaoEntity> transacoes) {
+        ContaBancaria conta = converterParaDominio(entity);
+        for (TransacaoEntity transacao : transacoes) {
+            conta.adicionarTransacaoExistente(TransacaoPersistenceMapper.toDomain(transacao));
+        }
+        return conta;
     }
 
     private ContaEntity buscarEntity(String cpf) {

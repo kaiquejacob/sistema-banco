@@ -1,6 +1,7 @@
 package br.com.sistemabanco.domain.repository;
 
 import br.com.sistemabanco.domain.model.ContaBancaria;
+import br.com.sistemabanco.domain.model.PaginaDeExtrato;
 import br.com.sistemabanco.domain.model.ResumoConta;
 import br.com.sistemabanco.domain.model.Transacao;
 
@@ -26,4 +27,6 @@ public interface ContaDAO {
     Optional<ContaBancaria> buscarPorCpf(String cpf);
 
     Optional<ContaBancaria> buscarPorCpfComTransacoesRecentes(String cpf, int limite);
+
+    Optional<PaginaDeExtrato> buscarExtratoPaginado(String cpf, int pagina, int tamanho);
 }

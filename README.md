@@ -128,6 +128,10 @@ O limite diário é calculado pela soma dos saques do dia. A conta corrente tem 
 
 Em `GET /contas/me/extrato`, o parâmetro opcional `limite` aceita inteiros de 1 a 100. A API seleciona no banco os lançamentos mais recentes por data e hora, com desempate pelo identificador, e os devolve do mais antigo ao mais recente dentro do recorte. Sem o parâmetro, retorna todo o histórico. A Visão Geral usa `?limite=3`.
 
+Os dois endpoints de extrato aceitam paginação opcional. Enviar `pagina` ou `tamanho` ativa a paginação. A numeração começa em zero e o tamanho aceita de 1 a 100 lançamentos. Os valores padrão são `pagina=0` e `tamanho=20`. Combinar `limite` com qualquer um desses parâmetros retorna HTTP 400.
+
+Na resposta paginada, `transacoes` vem em ordem decrescente de data e hora, com desempate pelo identificador decrescente. Os campos `pagina`, `tamanho`, `total` e `totalDePaginas` aparecem ao lado dos dados do extrato. Uma página sem lançamentos retorna `transacoes: []` e, se o histórico estiver vazio, `totalDePaginas: 0`. Chamadas antigas sem paginação mantêm a ordem e o JSON originais.
+
 Os extratos do cliente (`GET /contas/me/extrato`) e do administrador (`GET /contas/admin/{cpf}/extrato`) deixaram de retornar `saquesRealizadosNoMes` e `saquesGratuitosRestantes`. O objeto `detalhes` da conta corrente passa a ser vazio. Lançamentos históricos `TAXA_SAQUE` e `TAXA_MANUTENCAO` continuam visíveis no extrato.
 
 ---

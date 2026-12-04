@@ -17,5 +17,7 @@ public interface TransacaoJpaRepository
             String cpf, Pageable pageable
     );
 
+    long countByConta_Cpf(String cpf);
+
     boolean existsByConta_Cpf(String cpf);
 }

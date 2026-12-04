@@ -81,8 +81,16 @@ public class ContaController {
     }
 
     @GetMapping("/me/extrato")
-    public ExtratoResponse meuExtrato(Principal principal, @RequestParam(required = false) String limite) {
+    public ExtratoResponse meuExtrato(
+            Principal principal,
+            @RequestParam(required = false) String limite,
+            @RequestParam(required = false) String pagina,
+            @RequestParam(required = false) String tamanho
+    ) {
         String cpf = principal.getName();
+        if (pagina != null || tamanho != null) {
+            return extratoPaginado(cpf, limite, pagina, tamanho);
+        }
         ContaBancaria conta = limite == null
                 ? contaService.buscarConta(cpf)
                 : contaService.buscarContaComTransacoesRecentes(cpf, Integer.parseInt(limite));
@@ -137,8 +145,25 @@ public class ContaController {
     }
 
     @GetMapping("/admin/{cpf}/extrato")
-    public ExtratoResponse extrato(@PathVariable String cpf) {
+    public ExtratoResponse extrato(
+            @PathVariable String cpf,
+            @RequestParam(required = false) String limite,
+            @RequestParam(required = false) String pagina,
+            @RequestParam(required = false) String tamanho
+    ) {
+        if (pagina != null || tamanho != null) {
+            return extratoPaginado(cpf, limite, pagina, tamanho);
+        }
         return ExtratoMapper.de(contaService.buscarConta(cpf));
+    }
+
+    private ExtratoResponse extratoPaginado(String cpf, String limite, String pagina, String tamanho) {
+        if (limite != null) {
+            throw new IllegalArgumentException("O limite do extrato não pode ser combinado com pagina ou tamanho.");
+        }
+        int numero = pagina == null ? 0 : Integer.parseInt(pagina);
+        int quantidade = tamanho == null ? 20 : Integer.parseInt(tamanho);
+        return ExtratoMapper.de(contaService.buscarExtratoPaginado(cpf, numero, quantidade));
     }
 
     @Operation(summary = "Remove uma conta", description = "Operação exclusiva de administrador.")

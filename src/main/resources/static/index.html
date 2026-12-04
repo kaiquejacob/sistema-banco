@@ -280,6 +280,11 @@
                             </tr></thead>
                             <tbody id="tabela-extrato-completo"></tbody>
                         </table>
+                        <nav class="paginacao-tabela" aria-label="Páginas do extrato">
+                            <button id="btn-extrato-anterior" type="button" class="btn btn-secondary btn-sm" disabled>Anterior</button>
+                            <span id="extrato-pagina" role="status"></span>
+                            <button id="btn-extrato-proxima" type="button" class="btn btn-secondary btn-sm" disabled>Próxima</button>
+                        </nav>
                     </div>
                 </section>
 
@@ -374,7 +379,7 @@
                                 </tr>
                             </tbody>
                         </table>
-                        <nav class="carteira-paginacao" aria-label="Páginas da carteira">
+                        <nav class="paginacao-tabela" aria-label="Páginas da carteira">
                             <button id="btn-admin-anterior" type="button" class="btn btn-secondary btn-sm" disabled>Anterior</button>
                             <span id="admin-pagina" role="status"></span>
                             <button id="btn-admin-proxima" type="button" class="btn btn-secondary btn-sm" disabled>Próxima</button>

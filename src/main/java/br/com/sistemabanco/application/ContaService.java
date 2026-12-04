@@ -91,13 +91,7 @@ public class ContaService {
 
     @Transactional(readOnly = true)
     public PaginaDeContas listarPorSaldo(int pagina, int tamanho) {
-        if (pagina < 0) {
-            throw new IllegalArgumentException("A página não pode ser negativa.");
-        }
-        if (tamanho < 1 || tamanho > TAMANHO_MAXIMO_PAGINA) {
-            throw new IllegalArgumentException(
-                    "O tamanho da página deve estar entre 1 e " + TAMANHO_MAXIMO_PAGINA + ".");
-        }
+        validarPaginacao(pagina, tamanho);
 
         List<ResumoConta> itens = contaDAO.listarResumosPorSaldo(pagina, tamanho);
         long total = contaDAO.contarContas();
@@ -126,6 +120,24 @@ public class ContaService {
         String cpfNormalizado = validarCpf(cpf);
         return contaDAO.buscarPorCpfComTransacoesRecentes(cpfNormalizado, limite)
                 .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada para o CPF: " + cpfNormalizado));
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaDeExtrato buscarExtratoPaginado(String cpf, int pagina, int tamanho) {
+        validarPaginacao(pagina, tamanho);
+        String cpfNormalizado = validarCpf(cpf);
+        return contaDAO.buscarExtratoPaginado(cpfNormalizado, pagina, tamanho)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada para o CPF: " + cpfNormalizado));
+    }
+
+    private void validarPaginacao(int pagina, int tamanho) {
+        if (pagina < 0) {
+            throw new IllegalArgumentException("A página não pode ser negativa.");
+        }
+        if (tamanho < 1 || tamanho > TAMANHO_MAXIMO_PAGINA) {
+            throw new IllegalArgumentException(
+                    "O tamanho da página deve estar entre 1 e " + TAMANHO_MAXIMO_PAGINA + ".");
+        }
     }
 
     private void persistirNovasTransacoes(ContaBancaria conta, int tamanhoAntes) {

@@ -1429,7 +1429,7 @@ tr:hover td {
     display: none;
 }
 
-.carteira-paginacao {
+.paginacao-tabela {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1441,7 +1441,8 @@ tr:hover td {
     font-size: 13px;
 }
 
-#secao-admin-contas .btn:disabled {
+#secao-admin-contas .btn:disabled,
+.paginacao-tabela .btn:disabled {
     opacity: .55;
     cursor: default;
     pointer-events: none;

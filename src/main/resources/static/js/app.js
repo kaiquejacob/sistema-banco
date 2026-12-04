@@ -6,6 +6,8 @@ let dadosContaAtual = null;
 let perfilAdmin = false;
 let consultaDashboard = null;
 let consultaExtrato = null;
+let paginaExtrato = 0;
+let totalPaginasExtrato = 0;
 let carteiraAdmin = null;
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -47,8 +49,7 @@ function configurarNavegacaoAuth() {
         limparCredenciais();
         consultaDashboard?.abort();
         consultaDashboard = null;
-        consultaExtrato?.abort();
-        consultaExtrato = null;
+        fecharExtrato();
         fecharCarteiraAdmin();
         dadosContaAtual = null;
         perfilAdmin = false;
@@ -58,7 +59,7 @@ function configurarNavegacaoAuth() {
         document.getElementById("extrato-saldo-atual").textContent = "—";
         document.getElementById("tabela-extrato-completo").innerHTML = "";
         document.getElementById("extrato-status").textContent = "";
-        document.getElementById("btn-atualizar-extrato").setAttribute("aria-disabled", "false");
+        atualizarControlesExtrato();
         document.getElementById("toast-container")?.replaceChildren();
         document.getElementById("tela-auth").style.display = "flex";
         document.getElementById("form-login").reset();
@@ -130,7 +131,13 @@ function configurarNavegacaoSidebar() {
     });
 
     document.getElementById("btn-atualizar-extrato")?.addEventListener("click", () => {
-        carregarExtratoCompleto({ manterHistorico: true });
+        carregarExtratoCompleto();
+    });
+    document.getElementById("btn-extrato-anterior").addEventListener("click", () => {
+        if (paginaExtrato > 0) carregarExtratoCompleto({ pagina: paginaExtrato - 1 });
+    });
+    document.getElementById("btn-extrato-proxima").addEventListener("click", () => {
+        if (paginaExtrato + 1 < totalPaginasExtrato) carregarExtratoCompleto({ pagina: paginaExtrato + 1 });
     });
 
     document.getElementById("btn-atualizar-admin").addEventListener("click", () => {
@@ -191,9 +198,10 @@ function ativarSecao(secaoId, titulo, moverFoco = false) {
     }
 
     if (secaoId !== "secao-admin-contas") fecharCarteiraAdmin();
+    if (secaoId !== "secao-extrato") fecharExtrato();
 
     if (secaoId === "secao-extrato" && !perfilAdmin) {
-        carregarExtratoCompleto();
+        carregarExtratoCompleto({ pagina: 0, manterHistorico: false });
     } else if (secaoId === "secao-admin-contas" && perfilAdmin) {
         carteiraAdmin ??= {
             controller: new AbortController(),
@@ -474,25 +482,43 @@ function renderizarTabelaUltimasMovimentacoes(transacoes) {
     tbody.innerHTML = [...transacoes].reverse().slice(0, 3).map(renderizarLinhaMovimentacao).join("");
 }
 
-async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
+function fecharExtrato() {
+    consultaExtrato?.abort();
+    consultaExtrato = null;
+    paginaExtrato = 0;
+    totalPaginasExtrato = 0;
+}
+
+function atualizarControlesExtrato() {
+    const carregando = consultaExtrato !== null;
+    const indicador = document.getElementById("extrato-pagina");
+    const rotulo = totalPaginasExtrato > 0 ? `Página ${paginaExtrato + 1} de ${totalPaginasExtrato}` : "";
+    if (indicador.textContent !== rotulo) indicador.textContent = rotulo;
+    document.getElementById("btn-extrato-anterior").disabled = carregando || paginaExtrato === 0;
+    document.getElementById("btn-extrato-proxima").disabled = carregando || paginaExtrato + 1 >= totalPaginasExtrato;
+    document.getElementById("btn-atualizar-extrato").setAttribute("aria-disabled", String(carregando));
+}
+
+async function carregarExtratoCompleto({ pagina = paginaExtrato, manterHistorico = true } = {}) {
     if (consultaExtrato) return;
 
     const tbody = document.getElementById("tabela-extrato-completo");
     const saldo = document.getElementById("extrato-saldo-atual");
-    const botao = document.getElementById("btn-atualizar-extrato");
     const status = document.getElementById("extrato-status");
     const consulta = new AbortController();
     consultaExtrato = consulta;
-    botao.setAttribute("aria-disabled", "true");
     status.setAttribute("data-estado", "carregando");
     status.textContent = "Atualizando extrato…";
     if (!manterHistorico) {
+        paginaExtrato = 0;
+        totalPaginasExtrato = 0;
         saldo.textContent = "—";
         tbody.innerHTML = "";
     }
 
+    atualizarControlesExtrato();
     try {
-        const extrato = await apiFetch("/contas/me/extrato", { signal: consulta.signal });
+        const extrato = await apiFetch(`/contas/me/extrato?pagina=${pagina}&tamanho=20`, { signal: consulta.signal });
         if (consulta.signal.aborted) return;
         saldo.textContent = formatarMoeda(extrato.saldo);
 
@@ -503,8 +529,10 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
 
         const transacoes = extrato.transacoes || [];
         tbody.innerHTML = transacoes.length
-            ? [...transacoes].reverse().map(renderizarLinhaMovimentacao).join("")
+            ? transacoes.map(renderizarLinhaMovimentacao).join("")
             : '<tr><td colspan="3" class="movimentacoes-vazio">Nenhum lançamento encontrado para esta conta.</td></tr>';
+        paginaExtrato = extrato.pagina;
+        totalPaginasExtrato = extrato.totalDePaginas;
         status.textContent = "Extrato atualizado.";
         status.setAttribute("data-estado", "pronto");
     } catch (erro) {
@@ -515,7 +543,7 @@ async function carregarExtratoCompleto({ manterHistorico = false } = {}) {
     } finally {
         if (consultaExtrato === consulta) {
             consultaExtrato = null;
-            botao.setAttribute("aria-disabled", "false");
+            atualizarControlesExtrato();
         }
     }
 }

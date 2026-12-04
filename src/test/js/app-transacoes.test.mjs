@@ -67,14 +67,20 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
 async function prepararTelas(t, transacoes) {
     const conta = { cpf: "12345678909", titular: "Cliente Teste", tipo: "CORRENTE", saldo: 100 };
     const extrato = { ...conta, endereco: null, detalhes: null, transacoes };
+    const extratoPaginado = () => ({
+        ...extrato,
+        transacoes: [...extrato.transacoes].reverse(),
+        pagina: 0,
+        totalDePaginas: extrato.transacoes.length ? 1 : 0
+    });
     const respostas = new Map([
         ["/contas/me", conta],
-        ["/contas/me/extrato", extrato],
         ["/contas/me/extrato?limite=3", { ...extrato, transacoes: transacoes.slice(-3) }]
     ]);
     const requisicoes = [];
     const { app, elementos } = await prepararApp(t, async caminho => {
         requisicoes.push(caminho);
+        if (caminho === "/contas/me/extrato?pagina=0&tamanho=20") return Response.json(extratoPaginado());
         assert.ok(respostas.has(caminho), `Rota inesperada: ${caminho}`);
         return Response.json(respostas.get(caminho));
     });
@@ -137,7 +143,7 @@ test("tabelas mantêm a ordem mais recente primeiro e a Visão Geral mostra trê
         lancamento(tipo, descricao, indice + 1));
     const { app, elementos, requisicoes } = await prepararTelas(t, transacoes);
     await app.carregarExtratoCompleto();
-    assert.deepEqual(requisicoes, ["/contas/me", "/contas/me/extrato?limite=3", "/contas/me/extrato"]);
+    assert.deepEqual(requisicoes, ["/contas/me", "/contas/me/extrato?limite=3", "/contas/me/extrato?pagina=0&tamanho=20"]);
     const tiposExibidos = id => Array.from(
         elementos.get(id).innerHTML.matchAll(/data-tipo="([^"]+)"/g), resultado => resultado[1]);
     const esperados = ["SAQUE", "TRANSFERENCIA_RECEBIDA", "DEPOSITO", "ABERTURA_CONTA"];
@@ -165,7 +171,11 @@ async function prepararTrocaDeConta(t) {
             return pendencia.resposta;
         }
         const conta = cpf === a.cpf ? a : b;
-        return Response.json(caminho === "/contas/me" ? conta : extrato(conta));
+        if (caminho === "/contas/me") return Response.json(conta);
+        const dadosExtrato = extrato(conta);
+        return Response.json(caminho.includes("?pagina=")
+            ? { ...dadosExtrato, pagina: 0, totalDePaginas: 1 }
+            : dadosExtrato);
     }, () => toasts++);
     app.configurarNavegacaoAuth();
     app.configurarFormularios();
@@ -284,13 +294,93 @@ test("Extrato anuncia a atualização e ignora novo acionamento até receber a r
         await app.carregarExtratoCompleto();
         assert.equal(requisitar.mock.callCount(), 1);
     } finally {
-        responder(Response.json(extrato));
+        responder(Response.json({ ...extrato, pagina: 0, totalDePaginas: 0 }));
         await primeiraConsulta;
     }
     assert.equal(botao.getAttribute("aria-disabled"), "false");
     assert.equal(status.textContent, "Extrato atualizado.");
 });
 
+
+test("Extrato navega, atualiza a página atual e preserva a lista quando a troca falha", async t => {
+    const requisicoes = [];
+    const rota = pagina => "/contas/me/extrato?pagina=" + pagina + "&tamanho=20";
+    let falhar = false;
+    const { app, elemento } = await prepararApp(t, async caminho => {
+        requisicoes.push(caminho);
+        if (falhar) return Response.json({ detail: "Falha simulada" }, { status: 503 });
+        const pagina = caminho === rota(0) ? 0 : 1;
+        assert.equal(caminho, rota(pagina));
+        return Response.json({
+            saldo: 0,
+            pagina,
+            totalDePaginas: 2,
+            transacoes: pagina === 0
+                ? [lancamento("DEPOSITO", "Mais recente"), lancamento("DEPOSITO", "Segundo")]
+                : [lancamento("DEPOSITO", "Mais antigo")]
+        });
+    });
+    app.configurarNavegacaoSidebar();
+    await app.carregarExtratoCompleto();
+    const anterior = elemento("btn-extrato-anterior");
+    const proxima = elemento("btn-extrato-proxima");
+    const indicador = elemento("extrato-pagina");
+    const tabela = elemento("tabela-extrato-completo");
+
+    assert.equal(anterior.disabled, true);
+    assert.equal(proxima.disabled, false);
+    assert.match(tabela.innerHTML, /Mais recente[\s\S]*Segundo/);
+    proxima.disparar("click");
+    proxima.disparar("click");
+    await concluirAtualizacoes();
+    assert.deepEqual(requisicoes, [rota(0), rota(1)]);
+    assert.match(indicador.textContent, /2 de 2/);
+    assert.equal(anterior.disabled, false);
+    assert.equal(proxima.disabled, true);
+
+    elemento("btn-atualizar-extrato").disparar("click");
+    await concluirAtualizacoes();
+    assert.equal(requisicoes.at(-1), rota(1));
+    assert.match(tabela.innerHTML, /Mais antigo/);
+
+    falhar = true;
+    anterior.disparar("click");
+    await concluirAtualizacoes();
+    assert.match(indicador.textContent, /2 de 2/);
+    assert.match(tabela.innerHTML, /Mais antigo/);
+    assert.equal(elemento("extrato-status").textContent, "Falha simulada");
+    falhar = false;
+
+    anterior.disparar("click");
+    await concluirAtualizacoes();
+    assert.match(indicador.textContent, /1 de 2/);
+    proxima.disparar("click");
+    await concluirAtualizacoes();
+    app.ativarSecao("secao-dashboard");
+    app.ativarSecao("secao-extrato");
+    await concluirAtualizacoes();
+    assert.equal(requisicoes.at(-1), rota(0));
+    assert.match(indicador.textContent, /1 de 2/);
+});
+
+test("Extrato ignora a página da sessão anterior após o logout", async t => {
+    const { a, b, app, extrato, elemento, entrar, sair, adiar } = await prepararTrocaDeConta(t);
+    await entrar(a);
+    const antiga = adiar(a, "/contas/me/extrato?pagina=0&tamanho=20");
+    app.ativarSecao("secao-extrato");
+    await antiga.iniciou;
+
+    sair();
+    await entrar(b);
+    app.ativarSecao("secao-extrato");
+    await concluirAtualizacoes();
+    antiga.responder(Response.json({ ...extrato(a), pagina: 0, totalDePaginas: 4 }));
+    await concluirAtualizacoes();
+
+    assert.match(elemento("tabela-extrato-completo").innerHTML, /Conta B/);
+    assert.doesNotMatch(elemento("tabela-extrato-completo").innerHTML, /Conta A/);
+    assert.match(elemento("extrato-pagina").textContent, /1 de 1/);
+});
 
 function respostaCarteira(contas, pagina) {
     return Response.json({
