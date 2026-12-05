@@ -2,12 +2,22 @@ package br.com.sistemabanco.infrastructure.openapi;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.IntegerSchema;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.ObjectSchema;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+
+import java.util.Map;
 
 @Configuration
 public class OpenApiConfig {
@@ -24,9 +34,27 @@ public class OpenApiConfig {
                         .contact(new Contact().name("Kaíque Jacob")))
                 .addSecurityItem(new SecurityRequirement().addList(BASIC_AUTH))
                 .components(new Components()
+                        .addResponses("LimiteDeTentativas", limiteDeTentativas())
                         .addSecuritySchemes(BASIC_AUTH,
                                 new SecurityScheme()
                                         .type(SecurityScheme.Type.HTTP)
                                         .scheme("basic")));
+    }
+
+    private ApiResponse limiteDeTentativas() {
+        return new ApiResponse()
+                .description("Cota de autenticação, cadastro ou confirmação de senha atingida, conforme a operação.")
+                .addHeaderObject(HttpHeaders.RETRY_AFTER, new Header()
+                        .description("Segundos até uma nova tentativa.")
+                        .schema(new IntegerSchema().format("int64").example(60)))
+                .content(new Content().addMediaType("application/problem+json", new MediaType()
+                        .schema(new ObjectSchema()
+                                .addProperty("title", new StringSchema())
+                                .addProperty("status", new IntegerSchema())
+                                .addProperty("detail", new StringSchema()))
+                        .example(Map.of(
+                                "title", "Limite de tentativas atingido",
+                                "status", 429,
+                                "detail", "Aguarde o tempo indicado antes de tentar novamente."))));
     }
 }

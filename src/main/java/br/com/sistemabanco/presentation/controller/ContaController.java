@@ -11,6 +11,8 @@ import br.com.sistemabanco.presentation.responses.ContaResponse;
 import br.com.sistemabanco.presentation.responses.ExtratoResponse;
 import br.com.sistemabanco.presentation.responses.PaginaResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +24,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,6 +36,7 @@ import java.net.URI;
 import java.security.Principal;
 
 @Tag(name = "Contas", description = "Cadastro, consulta e operações em contas bancárias")
+@ApiResponse(responseCode = "429", ref = "#/components/responses/LimiteDeTentativas")
 @RestController
 @RequestMapping("/contas")
 public class ContaController {
@@ -44,14 +51,23 @@ public class ContaController {
 
     // ---- Público: cadastro ----
 
-    @Operation(summary = "Cadastra uma nova conta bancária")
+    @SecurityRequirements
+    @Operation(summary = "Cadastra uma nova conta bancária",
+            description = "Cadastro público. Com saldo simulado desabilitado, informe saldoInicial igual a zero.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Conta criada"),
-            @ApiResponse(responseCode = "400", description = "Dados inválidos"),
-            @ApiResponse(responseCode = "409", description = "CPF já cadastrado"),
-            @ApiResponse(responseCode = "422", description = "Saldo inicial positivo com simulação desabilitada"),
-            @ApiResponse(responseCode = "429", description = "Limite de cadastro. Consulte Retry-After."),
-            @ApiResponse(responseCode = "502", description = "Falha ao consultar o ViaCEP")
+            @ApiResponse(responseCode = "400", description = "Dados inválidos",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "CPF já cadastrado",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "422", description = "SALDO_SIMULADO_DESABILITADO para saldo inicial positivo com simulação desabilitada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "502", description = "Falha ao consultar o ViaCEP",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     })
     @PostMapping
     public ResponseEntity<ContaResponse> criar(@Valid @RequestBody CriarContaRequest request) {
@@ -78,19 +94,50 @@ public class ContaController {
     @Operation(summary = "Retorna a conta do cliente autenticado")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Conta encontrada"),
-            @ApiResponse(responseCode = "401", description = "Não autenticado"),
-            @ApiResponse(responseCode = "404", description = "Conta não encontrada")
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     })
     @GetMapping("/me")
     public ContaResponse minhaConta(Principal principal) {
         return ContaResponse.de(contaService.buscarResumoConta(principal.getName()));
     }
 
+    @Operation(summary = "Consulta o extrato do cliente autenticado", description = """
+                    Sem parâmetros, retorna o histórico completo em ordem cronológica.
+                    limite seleciona os lançamentos mais recentes e os devolve do mais antigo ao mais recente.
+                    Enviar pagina ou tamanho ativa a paginação e exclui o uso de limite.
+                    Na paginação, a ordem é decrescente por data e ID e a resposta inclui
+                    pagina, tamanho, total e totalDePaginas.
+                    """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Extrato encontrado"),
+            @ApiResponse(responseCode = "400", description = "Parâmetros inválidos ou combinação de limite e paginação",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    })
     @GetMapping("/me/extrato")
     public ExtratoResponse meuExtrato(
             Principal principal,
+            @Parameter(description = "Recorte de lançamentos recentes. Incompatível com pagina ou tamanho.",
+                    schema = @Schema(type = "integer", minimum = "1", maximum = "100"), example = "3")
             @RequestParam(required = false) String limite,
+            @Parameter(description = "Número da página, começando em zero. O padrão na paginação é 0.",
+                    schema = @Schema(type = "integer", minimum = "0"), example = "0")
             @RequestParam(required = false) String pagina,
+            @Parameter(description = "Lançamentos por página. O padrão na paginação é 20.",
+                    schema = @Schema(type = "integer", minimum = "1", maximum = "100"), example = "20")
             @RequestParam(required = false) String tamanho
     ) {
         String cpf = principal.getName();
@@ -106,9 +153,22 @@ public class ContaController {
     @Operation(summary = "Realiza um depósito na conta do cliente autenticado quando a simulação está habilitada")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Depósito realizado"),
-            @ApiResponse(responseCode = "400", description = "Valor inválido"),
-            @ApiResponse(responseCode = "401", description = "Não autenticado"),
-            @ApiResponse(responseCode = "422", description = "Saldo simulado desabilitado ou operação não permitida")
+            @ApiResponse(responseCode = "400", description = "Valor inválido",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Conflito de persistência",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "422", description = "SALDO_SIMULADO_DESABILITADO ou operação não permitida",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     })
     @PostMapping("/me/depositos")
     public ContaResponse depositar(Principal principal, @Valid @RequestBody ValorRequest request) {
@@ -116,14 +176,26 @@ public class ContaController {
         return ContaResponse.de(contaService.buscarConta(principal.getName()));
     }
 
-    @Operation(summary = "Realiza um saque na conta do cliente autenticado")
+    @Operation(summary = "Realiza um saque na conta do cliente autenticado",
+            description = "Requer HTTP Basic com papel CLIENTE e a senha atual no campo senha do corpo.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Saque realizado"),
-            @ApiResponse(responseCode = "400", description = "Requisição inválida"),
-            @ApiResponse(responseCode = "401", description = "Não autenticado"),
-            @ApiResponse(responseCode = "404", description = "Conta não encontrada"),
-            @ApiResponse(responseCode = "429", description = "Limite de tentativas. Consulte Retry-After."),
-            @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA, saldo insuficiente ou limite atingido")
+            @ApiResponse(responseCode = "400", description = "Requisição inválida",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Conflito de persistência",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA, saldo insuficiente ou limite atingido",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     })
     @PostMapping("/me/saques")
     public ContaResponse sacar(Principal principal, @Valid @RequestBody SaqueRequest request) {
@@ -137,8 +209,10 @@ public class ContaController {
     @Operation(summary = "Lista contas ordenadas por saldo", description = "Operação exclusiva de administrador.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Página de contas"),
-            @ApiResponse(responseCode = "401", description = "Não autenticado"),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a administrador")
+            @ApiResponse(responseCode = "401", description = "Não autenticado",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a administrador", content = @Content)
     })
     @GetMapping
     public PaginaResponse<ContaResponse> listar(
@@ -153,11 +227,37 @@ public class ContaController {
         return ContaResponse.de(contaService.buscarConta(cpf));
     }
 
+    @Operation(summary = "Consulta o extrato de uma conta por CPF", description = """
+                    Sem parâmetros, retorna o histórico completo em ordem cronológica.
+                    O parâmetro legado limite é ignorado quando usado sozinho.
+                    Enviar pagina ou tamanho ativa a paginação e exclui o uso de limite.
+                    Na paginação, a ordem é decrescente por data e ID e a resposta inclui
+                    pagina, tamanho, total e totalDePaginas.
+                    """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Extrato encontrado"),
+            @ApiResponse(responseCode = "400", description = "Parâmetros inválidos ou combinação de limite e paginação",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a administrador", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    })
     @GetMapping("/admin/{cpf}/extrato")
     public ExtratoResponse extrato(
             @PathVariable String cpf,
+            @Parameter(description = "Parâmetro legado ignorado sem paginação. Incompatível com pagina ou tamanho.",
+                    deprecated = true)
             @RequestParam(required = false) String limite,
+            @Parameter(description = "Número da página, começando em zero. O padrão na paginação é 0.",
+                    schema = @Schema(type = "integer", minimum = "0"), example = "0")
             @RequestParam(required = false) String pagina,
+            @Parameter(description = "Lançamentos por página. O padrão na paginação é 20.",
+                    schema = @Schema(type = "integer", minimum = "1", maximum = "100"), example = "20")
             @RequestParam(required = false) String tamanho
     ) {
         if (pagina != null || tamanho != null) {
@@ -177,11 +277,17 @@ public class ContaController {
 
     @Operation(summary = "Remove uma conta", description = "Operação exclusiva de administrador.")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Conta removida"),
-            @ApiResponse(responseCode = "401", description = "Não autenticado"),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a administrador"),
-            @ApiResponse(responseCode = "404", description = "Conta não encontrada"),
-            @ApiResponse(responseCode = "409", description = "Conta possui histórico ou saldo")
+            @ApiResponse(responseCode = "204", description = "Conta removida", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Não autenticado",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a administrador", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Conta possui histórico ou saldo",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     })
     @DeleteMapping("/admin/{cpf}")
     public ResponseEntity<Void> remover(@PathVariable String cpf) {

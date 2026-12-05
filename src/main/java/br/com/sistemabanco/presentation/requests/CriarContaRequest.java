@@ -14,15 +14,15 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
 public record CriarContaRequest(
-        @Schema(description = "Nome completo do titular", example = "Kaíque Jacob")
+        @Schema(description = "Nome completo do titular", example = "Marina Exemplo")
         @NotBlank @Size(max = 100)
         String titular,
 
-        @Schema(description = "CPF do titular, apenas dígitos", example = "52998224725")
+        @Schema(description = "CPF do titular, apenas dígitos", example = "12345678909")
         @NotBlank @Cpf
         String cpf,
 
-        @Schema(description = "E-mail do titular", example = "kaique@example.com")
+        @Schema(description = "E-mail do titular", example = "marina@example.com")
         @NotBlank @Size(max = 100) @Email
         String email,
 
