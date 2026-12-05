@@ -128,7 +128,7 @@ O limite diário é calculado pela soma dos saques do dia. A conta corrente tem 
 
 Em `GET /contas/me/extrato`, o parâmetro opcional `limite` aceita inteiros de 1 a 100. A API seleciona no banco os lançamentos mais recentes por data e hora, com desempate pelo identificador, e os devolve do mais antigo ao mais recente dentro do recorte. Sem o parâmetro, retorna todo o histórico. A Visão Geral usa `?limite=3`.
 
-Os dois endpoints de extrato aceitam paginação opcional. Enviar `pagina` ou `tamanho` ativa a paginação. A numeração começa em zero e o tamanho aceita de 1 a 100 lançamentos. Os valores padrão são `pagina=0` e `tamanho=20`. Combinar `limite` com qualquer um desses parâmetros retorna HTTP 400.
+Os dois endpoints de extrato aceitam paginação opcional. O recorte por `limite` é aplicado apenas no extrato do cliente. Enviar `pagina` ou `tamanho` ativa a paginação. A numeração começa em zero e o tamanho aceita de 1 a 100 lançamentos. Os valores padrão são `pagina=0` e `tamanho=20`. Combinar `limite` com qualquer um desses parâmetros retorna HTTP 400.
 
 Na resposta paginada, `transacoes` vem em ordem decrescente de data e hora, com desempate pelo identificador decrescente. Os campos `pagina`, `tamanho`, `total` e `totalDePaginas` aparecem ao lado dos dados do extrato. Uma página sem lançamentos retorna `transacoes: []` e, se o histórico estiver vazio, `totalDePaginas: 0`. Chamadas antigas sem paginação mantêm a ordem e o JSON originais.
 
@@ -140,23 +140,19 @@ Os extratos do cliente (`GET /contas/me/extrato`) e do administrador (`GET /cont
 
 A aplicação inclui uma interface web servida pelo próprio Spring Boot em `src/main/resources/static`.
 
-### Autenticação
-
-O usuário pode entrar com CPF e senha ou criar uma nova conta.
-
 <div align="center">
 
-<img src="docs/images/interface-login.png" alt="Tela de login do MeuBanco" width="720">
-
-<p><sub>Tela de login e acesso à conta.</sub></p>
+<img src="docs/images/interface-inicio.png" alt="Página inicial do Sistema Banco, com as opções de acesso à esquerda e um notebook com a Visão Geral à direita" width="900">
 
 </div>
 
+A página inicial é pública. **Entrar** abre o formulário de acesso para clientes e administradores. **Criar conta** abre o cadastro. O notebook mostra uma captura estática de uma conta fictícia.
+
 <div align="center">
 
-<img src="docs/images/interface-dashboard.png" alt="Tela inicial do MeuBanco" width="720">
+<img src="docs/images/interface-login.png" alt="Tela de login com painel grafite e campos de usuário e senha vazios" width="720">
 
-<p><sub>Tela inicial com saldo, operações e dados da conta.</sub></p>
+<img src="docs/images/interface-dashboard.png" alt="Visão Geral clara com saldo, movimentações e ações rápidas de uma conta fictícia" width="900">
 
 </div>
 
@@ -202,11 +198,12 @@ As cotas ficam em memória na instância, com até 10.000 chaves por cota e remo
 
 - **Java 25**
 - **Maven 3.9+**
-- **Docker** e **Docker Compose**
+- **Docker** e **Docker Compose**, com contêineres Linux
+- **Node.js 24 LTS** para os testes JavaScript
 
 ### 2. Configurar os segredos locais
 
-Forneça as variáveis ao Compose e ao processo que executa a aplicação, conforme a tabela. Os exemplos são fictícios.
+Na raiz do projeto, configure as variáveis no terminal conforme a tabela. Execute os comandos do Compose e do Maven no mesmo terminal para reaproveitar o ambiente. Os exemplos são fictícios.
 
 | Variável | Uso | Exemplo fictício |
 |---|---|---|
@@ -237,7 +234,9 @@ O exemplo de gravação serve para a criação inicial ou a rotação do arquivo
 
 A senha literal de coleta que constava no histórico de `prometheus.yml` pertencia ao usuário `admin`. Rotacione a senha do administrador do Sistema Banco em todo ambiente que tenha usado essa credencial. Se os antigos valores padrão do MySQL ou Grafana foram usados, rotacione essas senhas também. Senhas já gravadas no banco ou em volumes existentes exigem rotação no respectivo serviço. As variáveis de inicialização valem para a criação inicial.
 
-### 3. Subir a infraestrutura
+### 3. Subir o PostgreSQL
+
+Com o Docker em execução, valide o Compose e aguarde o banco ficar saudável.
 
 ```powershell
 docker compose config --quiet
@@ -257,13 +256,13 @@ Para usar a observabilidade, suba os serviços `prometheus` e `grafana` com `doc
 
 ### 4. Executar a aplicação
 
+O Spring usa `127.0.0.1:5432/banco_db` por padrão. Use as mesmas credenciais do serviço PostgreSQL. Em um volume existente, informe as credenciais já cadastradas no banco.
+
 ```bash
 mvn spring-boot:run
 ```
 
-Na primeira execução contra um banco PostgreSQL vazio, o Flyway aplica `src/main/resources/db/migration/V1__criar_esquema_bancario.sql` e registra a versão em `flyway_schema_history`. O Hibernate valida o esquema com `ddl-auto: validate`. Ao reiniciar com o mesmo volume, o Flyway consulta o histórico e aplica apenas versões pendentes. Use um volume PostgreSQL novo para esta migração local. Para um PostgreSQL existente com tabelas criadas manualmente, compare o esquema com a V1 antes de registrar qualquer baseline.
-
-O perfil `test` continua usando H2 com `create-drop` e Flyway desativado.
+Na primeira execução contra um banco PostgreSQL vazio, o Flyway aplica `src/main/resources/db/migration/V1__criar_esquema_bancario.sql` e registra a versão em `flyway_schema_history`. O Hibernate valida o esquema com `ddl-auto: validate`. Ao reiniciar com o mesmo volume, o Flyway consulta o histórico e aplica apenas versões pendentes. Para um PostgreSQL existente com tabelas criadas manualmente, compare o esquema com a V1 antes de registrar qualquer baseline.
 
 A interface e a API estarão disponíveis em:
 
@@ -278,14 +277,17 @@ A configuração `banco.saldo-simulado.habilitado` é `false` por padrão em `ap
 O perfil local `dev` habilita o Swagger, o OpenAPI e o saldo simulado em `application-dev.yml`. Use este perfil para testar cadastro com saldo inicial positivo e depósitos manuais. Saques, transferências e extratos funcionam nos dois modos.
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
+mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
 Acesse:
 
 ```text
 http://localhost:8080/swagger-ui.html
+http://localhost:8080/v3/api-docs
 ```
+
+A interface Swagger e o documento OpenAPI ficam indisponíveis no perfil padrão. Em `dev`, use **Authorize** no Swagger UI com o CPF e a senha de uma conta de demonstração. Em **Contas**, abra `GET /contas/me`, clique em **Try it out** e depois em **Execute**. O cadastro em `POST /contas` é público. As operações de cliente e administrador mantêm seus requisitos de HTTP Basic e papel.
 
 <details>
 <summary><strong>💡 Exemplos práticos de requisição (cURL)</strong></summary>
@@ -298,9 +300,9 @@ http://localhost:8080/swagger-ui.html
 curl -X POST http://localhost:8080/contas \
   -H "Content-Type: application/json" \
   -d '{
-    "titular": "Kaíque Jacob",
-    "cpf": "52998224725",
-    "email": "kaique@example.com",
+    "titular": "Marina Exemplo",
+    "cpf": "12345678909",
+    "email": "marina@example.com",
     "cep": "01001000",
     "tipo": "CORRENTE",
     "saldoInicial": 0,
@@ -311,7 +313,7 @@ curl -X POST http://localhost:8080/contas \
 #### 2. Consultar a própria conta
 
 ```bash
-curl -u 52998224725 \
+curl -u 12345678909 \
   http://localhost:8080/contas/me
 ```
 
@@ -319,7 +321,7 @@ curl -u 52998224725 \
 
 ```bash
 curl -X POST http://localhost:8080/contas/me/depositos \
-  -u 52998224725 \
+  -u 12345678909 \
   -H "Content-Type: application/json" \
   -d '{"valor": 250.00}'
 ```
@@ -352,9 +354,15 @@ curl -u admin \
 
 O projeto inclui testes unitários, testes de repositório, testes de segurança, testes de concorrência e testes de integração ponta a ponta.
 
-```bash
-mvn test
+```powershell
+mvn -B test
+mvn -B "-Dtest=PostgresqlIntegracaoIT" test
+node --test "src/test/js/*.test.mjs"
 ```
+
+A suíte Java padrão inclui testes unitários e testes Spring com H2 em memória, `create-drop` e Flyway desativado. A suíte PostgreSQL exige Docker e usa Testcontainers. Os testes JavaScript rodam com o executor nativo do Node.js.
+
+O [GitHub Actions](.github/workflows/ci.yml) executa as três suítes em jobs Linux independentes em pull requests com destino à `main` e em pushes para a `main`. Os jobs Java usam Java 25, com cache Maven na suíte padrão. O job PostgreSQL usa o Docker do runner, e o job JavaScript usa Node.js 24 LTS. O CI dispensa `.env` e credenciais locais.
 
 Cenários cobertos:
 
@@ -373,12 +381,6 @@ Cenários cobertos:
 ```
 
 ### Integração com PostgreSQL descartável
-
-A execução padrão com `mvn -B test` mantém o H2 com `create-drop` e Flyway desativado. Para validar o esquema real, inicie o Docker Desktop em modo de contêineres Linux e execute:
-
-```powershell
-mvn -B '-Dtest=PostgresqlIntegracaoIT' test
-```
 
 O Testcontainers inicia PostgreSQL 18.3 em uma porta aleatória e remove o contêiner no fim. A suíte usa credenciais e dados fictícios, aplica a V1 com Flyway e inicializa o Hibernate com `ddl-auto: validate`. O comando opera no banco descartável e usa a própria conexão de teste, inclusive para o Flyway.
 

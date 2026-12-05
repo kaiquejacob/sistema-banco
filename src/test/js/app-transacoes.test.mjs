@@ -33,7 +33,7 @@ async function prepararApp(t, requisitar, aoMostrarToast) {
             addEventListener: (evento, callback) => eventos.set(evento, callback),
             disparar: (evento, dados = {}) => eventos.get(evento)({ preventDefault() {}, ...dados }),
             reset() {},
-            focus() {},
+            focus() { this.recebeuFoco = true; },
             showModal() { this.open = true; },
             close(valor = this.returnValue) {
                 this.open = false;
@@ -633,4 +633,34 @@ test("HTTP Basic codifica a senha multibyte em UTF-8", async t => {
     const [, opcoes] = fetch.mock.calls[0].arguments;
     const token = opcoes.headers.Authorization.slice("Basic ".length);
     assert.equal(Buffer.from(token, "base64").toString("utf8"), `52998224725:${senha}`);
+});
+
+test("a abertura seleciona o formulário solicitado e devolve o foco ao retornar", async t => {
+    const requisitar = t.mock.fn();
+    const { app, elemento } = await prepararApp(t, requisitar);
+    app.configurarNavegacaoAuth();
+
+    elemento("inicio-cadastro").disparar("click");
+    assert.equal(elemento("tela-inicio").hidden, true);
+    assert.equal(elemento("tela-auth").hidden, false);
+    assert.equal(elemento("painel-login").hidden, true);
+    assert.equal(elemento("painel-cadastro").hidden, false);
+    assert.equal(elemento("tab-cadastro").getAttribute("aria-selected"), "true");
+
+    elemento("tab-cadastro").disparar("keydown", { key: "ArrowLeft" });
+    assert.equal(elemento("tab-login").recebeuFoco, true);
+    assert.equal(elemento("tab-login").tabIndex, 0);
+    assert.equal(elemento("tab-cadastro").tabIndex, -1);
+    assert.equal(elemento("painel-login").hidden, false);
+
+    elemento("cad-senha").value = "SenhaFicticia";
+    elemento("voltar-inicio").disparar("click");
+    assert.equal(elemento("tela-inicio").hidden, false);
+    assert.equal(elemento("tela-auth").hidden, true);
+    assert.equal(elemento("cad-senha").value, "");
+    assert.equal(elemento("inicio-cadastro").recebeuFoco, true);
+
+    elemento("inicio-login").disparar("click");
+    assert.equal(elemento("painel-login").hidden, false);
+    assert.equal(requisitar.mock.callCount(), 0);
 });

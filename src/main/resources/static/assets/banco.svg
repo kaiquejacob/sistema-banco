@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <symbol id="banco" viewBox="0 0 32 32">
+    <path d="M2 11 16 3l14 8H2Zm3 14h22M2 29h28M7 11v14m9-14v14m9-14v14"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
