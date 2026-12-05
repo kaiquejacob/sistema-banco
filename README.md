@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=17&duration=2500&pause=700&color=FFFFFF&center=true&vCenter=true&width=1000&lines=%5BSYSTEM%5D+BANKING+API+ONLINE;%5BSYSTEM%5D+LOADING+SECURITY+MODULE...;%5BSYSTEM%5D+SPRING+SECURITY+CONNECTED;%5BSYSTEM%5D+MYSQL+%26+PROMETHEUS+CONNECTED;%5BSYSTEM%5D+READY+FOR+TRANSACTIONS..." alt="Typing Animation">
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=17&duration=2500&pause=700&color=FFFFFF&center=true&vCenter=true&width=1000&lines=%5BSYSTEM%5D+BANKING+API+ONLINE;%5BSYSTEM%5D+LOADING+SECURITY+MODULE...;%5BSYSTEM%5D+SPRING+SECURITY+CONNECTED;%5BSYSTEM%5D+POSTGRESQL+%26+PROMETHEUS+CONNECTED;%5BSYSTEM%5D+READY+FOR+TRANSACTIONS..." alt="Typing Animation">
 
 <h1>SISTEMA DE BANCO</h1>
 
@@ -212,7 +212,6 @@ Forneça as variáveis ao Compose e ao processo que executa a aplicação, confo
 |---|---|---|
 | `POSTGRES_PASSWORD` | Senha do PostgreSQL usada pelo Compose, pela API e pelo IntelliJ | `<senha-local-postgresql>` |
 | `POSTGRES_USER` | Usuário local do PostgreSQL, com padrão `banco` | `banco` |
-| `DB_PASSWORD` | Senha do serviço MySQL legado | `<senha-local-mysql>` |
 | `GRAFANA_PASSWORD` | Senha inicial do administrador do Grafana | `<senha-local-grafana>` |
 | `ADMIN_PASSWORD` | Senha inicial do usuário `admin` do Sistema Banco, com pelo menos 8 caracteres e até 72 bytes em UTF-8 | `<senha-local-admin-banco>` |
 | `PROMETHEUS_PASSWORD_FILE` | Caminho de um arquivo fora do repositório, com a senha exclusiva do usuário `prometheus` (até 72 bytes em UTF-8) | `C:/Users/SeuUsuario/.sistema-banco/prometheus-password.txt` |
@@ -226,7 +225,6 @@ function Ler-SegredoLocal($mensagem) {
 }
 
 $env:POSTGRES_PASSWORD = Ler-SegredoLocal 'Senha do PostgreSQL'
-$env:DB_PASSWORD = Ler-SegredoLocal 'Senha atual do MySQL legado'
 $env:GRAFANA_PASSWORD = Ler-SegredoLocal 'Senha inicial do Grafana'
 $env:ADMIN_PASSWORD = Ler-SegredoLocal 'Senha inicial do administrador do Sistema Banco'
 $pastaSegredos = Join-Path $env:USERPROFILE '.sistema-banco'
@@ -243,12 +241,17 @@ A senha literal de coleta que constava no histórico de `prometheus.yml` pertenc
 
 ```powershell
 docker compose config --quiet
+docker compose config --services
 docker compose up -d --wait postgres
 ```
 
-No IntelliJ, use o driver PostgreSQL, o endereço `127.0.0.1:5432`, o banco `banco_db`, o usuário `banco` (ou `POSTGRES_USER`) e a senha de `POSTGRES_PASSWORD`. Na configuração de execução da API pela IDE, forneça as mesmas variáveis do PostgreSQL e, se usados, `ADMIN_PASSWORD` e `PROMETHEUS_PASSWORD_FILE`. O JDBC padrão aponta para esse banco. Se já existir um `DB_URL` local apontando para o MySQL, remova essa sobrescrita da execução da API ou ajuste-a para `jdbc:postgresql://127.0.0.1:5432/banco_db`.
+No IntelliJ, abra **Database → + → Data Source → PostgreSQL**. Preencha o host com `127.0.0.1`, a porta com `5432` e o banco com `banco_db`. Use o valor de `POSTGRES_USER` (padrão `banco`) e a senha de `POSTGRES_PASSWORD`. Baixe o driver se a IDE solicitar e clique em **Test Connection**.
 
-O serviço `postgres` usa PostgreSQL 18.3 e o volume `postgres_data`. O serviço MySQL legado `db`, a porta `127.0.0.1:3307`, o volume `mysql_data` e o DDL legado `schema.sql` continuam disponíveis. O Compose resolve as variáveis de todos os serviços ao ler o arquivo. Para a validação local, mantenha as variáveis do MySQL e da observabilidade disponíveis, mesmo ao subir apenas `postgres`.
+Na configuração de execução da API em **Run → Edit Configurations → Environment variables**, forneça `POSTGRES_PASSWORD` e, se usar um usuário personalizado, `POSTGRES_USER`. Configure também `ADMIN_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` se usar esses recursos. O JDBC padrão é `jdbc:postgresql://127.0.0.1:5432/banco_db`. Remova um `DB_URL` legado que aponte para o MySQL ou atualize-o para essa URL.
+
+O serviço `postgres` usa PostgreSQL 18.3 e persiste os dados no volume `postgres_data`. O arquivo `schema.sql` fica como referência do esquema legado do MySQL. O Flyway aplica a V1 para criar o esquema PostgreSQL.
+
+O Compose lista `postgres`, `prometheus` e `grafana`. Mantenha `GRAFANA_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` definidos mesmo ao iniciar só o PostgreSQL, pois o Compose resolve as variáveis do arquivo inteiro.
 
 Para usar a observabilidade, suba os serviços `prometheus` e `grafana` com `docker compose up -d prometheus grafana`. O Grafana atende em `127.0.0.1:3000` e alcança o Prometheus pela URL interna `http://prometheus:9090`.
 

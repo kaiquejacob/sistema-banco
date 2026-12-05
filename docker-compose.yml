@@ -1,21 +1,4 @@
 services:
-  db:
-    image: mysql:8.4
-    container_name: mysql_banco
-    environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
-      MYSQL_DATABASE: banco_db
-    ports:
-      - "127.0.0.1:3307:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
   postgres:
     image: postgres:18.3
     environment:
@@ -58,6 +41,5 @@ secrets:
     file: ${PROMETHEUS_PASSWORD_FILE:?Defina PROMETHEUS_PASSWORD_FILE}
 
 volumes:
-  mysql_data:
   postgres_data:
   grafana-data:
