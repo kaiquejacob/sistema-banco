@@ -140,27 +140,19 @@ Os extratos do cliente (`GET /contas/me/extrato`) e do administrador (`GET /cont
 
 A aplicação inclui uma interface web servida pelo próprio Spring Boot em `src/main/resources/static`.
 
-### Autenticação
-
-O usuário pode entrar com CPF e senha ou criar uma nova conta.
-
 <div align="center">
 
-<img src="docs/images/interface-login.png" alt="Tela de login do Sistema Banco com os campos de acesso vazios" width="720">
-
-<p><sub>Tela de login e acesso à conta.</sub></p>
+<img src="docs/images/interface-inicio.png" alt="Página inicial do Sistema Banco, com as opções de acesso à esquerda e um notebook com a Visão Geral à direita" width="900">
 
 </div>
 
+A página inicial é pública. **Entrar** abre o formulário de acesso para clientes e administradores. **Criar conta** abre o cadastro. O notebook mostra uma captura estática de uma conta fictícia.
+
 <div align="center">
 
-<img src="docs/images/interface-dashboard.png" alt="Visão Geral da conta fictícia de Marina Exemplo no tema claro" width="720">
+<img src="docs/images/interface-login.png" alt="Tela de login com painel grafite e campos de usuário e senha vazios" width="720">
 
-<p><sub>Visão Geral no tema claro.</sub></p>
-
-<img src="docs/images/interface-dashboard-escuro.png" alt="Visão Geral da mesma conta fictícia no tema escuro" width="720">
-
-<p><sub>Visão Geral no tema escuro.</sub></p>
+<img src="docs/images/interface-dashboard.png" alt="Visão Geral clara com saldo, movimentações e ações rápidas de uma conta fictícia" width="900">
 
 </div>
 

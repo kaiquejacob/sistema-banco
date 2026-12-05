@@ -5,6 +5,7 @@ import { mostrarToast, formatarMoeda, formatarData, formatarCpf, formatarCep } f
 let dadosContaAtual = null;
 let perfilAdmin = false;
 let consultaDashboard = null;
+let consultaLogin = null;
 let consultaExtrato = null;
 let paginaExtrato = 0;
 let totalPaginasExtrato = 0;
@@ -25,25 +26,53 @@ document.addEventListener("DOMContentLoaded", () => {
 function configurarNavegacaoAuth() {
     const tabLogin = document.getElementById("tab-login");
     const tabCadastro = document.getElementById("tab-cadastro");
-    const formLogin = document.getElementById("form-login");
-    const formCadastro = document.getElementById("form-cadastro");
-    const subtitulo = document.getElementById("auth-subtitulo");
+    const inicio = document.getElementById("tela-inicio");
+    const acesso = document.getElementById("tela-auth");
+    const entrar = document.getElementById("inicio-login");
+    const criar = document.getElementById("inicio-cadastro");
+    let acionador = entrar;
 
-    tabLogin.addEventListener("click", () => {
-        tabLogin.classList.add("ativo");
-        tabCadastro.classList.remove("ativo");
-        formLogin.style.display = "block";
-        formCadastro.style.display = "none";
-        subtitulo.textContent = "Acesso seguro ao Internet Banking";
-    });
+    const selecionar = cadastro => {
+        tabLogin.setAttribute("aria-selected", String(!cadastro));
+        tabCadastro.setAttribute("aria-selected", String(cadastro));
+        tabLogin.tabIndex = cadastro ? -1 : 0;
+        tabCadastro.tabIndex = cadastro ? 0 : -1;
+        document.getElementById("painel-login").hidden = cadastro;
+        document.getElementById("painel-cadastro").hidden = !cadastro;
+    };
 
-    tabCadastro.addEventListener("click", () => {
-        tabCadastro.classList.add("ativo");
-        tabLogin.classList.remove("ativo");
-        formCadastro.style.display = "block";
-        formLogin.style.display = "none";
-        subtitulo.textContent = "Preencha a proposta de abertura de conta";
+    const abrir = (cadastro, botao) => {
+        acionador = botao;
+        selecionar(cadastro);
+        inicio.hidden = true;
+        acesso.hidden = false;
+        (cadastro ? tabCadastro : tabLogin).focus();
+    };
+
+    entrar.addEventListener("click", () => abrir(false, entrar));
+    criar.addEventListener("click", () => abrir(true, criar));
+    document.getElementById("voltar-inicio").addEventListener("click", evento => {
+        evento.preventDefault();
+        consultaLogin?.abort();
+        limparCredenciais();
+        document.getElementById("login-senha").value = "";
+        document.getElementById("cad-senha").value = "";
+        acesso.hidden = true;
+        inicio.hidden = false;
+        acionador.focus();
     });
+    tabLogin.addEventListener("click", () => selecionar(false));
+    tabCadastro.addEventListener("click", () => selecionar(true));
+    for (const tab of [tabLogin, tabCadastro]) {
+        tab.addEventListener("keydown", evento => {
+            const { key } = evento;
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) return;
+            evento.preventDefault();
+            const cadastro = key === "End" || (key !== "Home" && tab === tabLogin);
+            selecionar(cadastro);
+            (cadastro ? tabCadastro : tabLogin).focus();
+        });
+    }
 
     document.getElementById("btn-logout").addEventListener("click", () => {
         limparCredenciais();
@@ -64,7 +93,7 @@ function configurarNavegacaoAuth() {
         document.getElementById("extrato-status").textContent = "";
         atualizarControlesExtrato();
         document.getElementById("toast-container")?.replaceChildren();
-        document.getElementById("tela-auth").style.display = "flex";
+        abrir(false, entrar);
         document.getElementById("form-login").reset();
         mostrarToast("Sessão finalizada com segurança.", "info");
     });
@@ -72,11 +101,14 @@ function configurarNavegacaoAuth() {
 
 function alternarParaApp(ehAdmin) {
     perfilAdmin = ehAdmin;
-    document.getElementById("tela-auth").style.display = "none";
+    document.getElementById("tela-auth").hidden = true;
+    document.getElementById("tela-inicio").hidden = true;
     document.getElementById("tela-app").style.display = "flex";
 
     const adminGroup = document.getElementById("admin-nav-group");
     const userBadge = document.getElementById("user-badge");
+
+    document.getElementById("user-avatar").textContent = ehAdmin ? "A" : "C";
 
     if (ehAdmin) {
         adminGroup.style.display = "block";
@@ -284,21 +316,27 @@ function configurarFormularios() {
         const usuario = document.getElementById("login-usuario").value.trim();
         const senha = document.getElementById("login-senha").value;
 
+        consultaLogin?.abort();
+        const consulta = new AbortController();
+        consultaLogin = consulta;
+
         try {
             definirCredenciais(usuario, senha);
 
             if (usuario.toLowerCase() === "admin") {
-                await apiFetch("/contas?pagina=0&tamanho=1");
+                await apiFetch("/contas?pagina=0&tamanho=1", { signal: consulta.signal });
                 mostrarToast("Autenticação de administrador realizada com sucesso.", "sucesso", "Acesso Autorizado");
                 alternarParaApp(true);
             } else {
-                const conta = await apiFetch("/contas/me");
+                const conta = await apiFetch("/contas/me", { signal: consulta.signal });
                 dadosContaAtual = conta;
                 mostrarToast(`Bem-vindo, ${conta.titular}.`, "sucesso", "Acesso Concedido");
                 alternarParaApp(false);
             }
         } catch (erro) {
-            mostrarToast(erro.message, "erro", "Falha de Autenticação");
+            if (!consulta.signal.aborted) mostrarToast(erro.message, "erro", "Falha de Autenticação");
+        } finally {
+            if (consultaLogin === consulta) consultaLogin = null;
         }
     });
 

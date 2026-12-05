@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
     <title>Sistema Banco — Internet Banking</title>
-    <script src="/js/tema.js"></script>
     <link rel="stylesheet" href="/css/style.css">
     <script type="module" src="/js/app.js"></script>
 </head>
@@ -13,102 +13,103 @@
     <!-- NOTIFICAÇÕES (TOASTS) -->
     <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- ====================================================================
-         1. TELA DE ACESSO (PORTAL BANCÁRIO)
-         ==================================================================== -->
-    <div id="tela-auth" class="auth-container">
+    <main id="tela-inicio" class="inicio">
+        <div class="inicio-copy">
+            <div class="auth-logo"><svg class="auth-logo-symbol" aria-hidden="true"><use href="/assets/banco.svg#banco"></use></svg><span>Sistema Banco</span></div>
+            <h1>Seu banco na tela do computador</h1>
+            <p>Consulte seu saldo, acompanhe seu extrato e faça transferências.</p>
+            <div class="inicio-acoes">
+                <button type="button" id="inicio-login">Entrar</button>
+                <button type="button" id="inicio-cadastro">Criar conta</button>
+            </div>
+        </div>
+        <figure class="notebook">
+            <div class="notebook-tampa">
+                <img src="/assets/visao-geral-demo.webp" width="1280" height="756"
+                     alt="Visão Geral do Sistema Banco em um notebook, com uma conta fictícia">
+            </div>
+            <div class="notebook-base" aria-hidden="true">
+                <div class="notebook-teclado"></div>
+                <div class="notebook-trackpad"></div>
+            </div>
+        </figure>
+    </main>
+
+    <div id="tela-auth" class="auth-container" hidden>
         <div class="auth-shell">
-            <section class="auth-showcase" aria-label="Apresentação do Sistema Banco">
-                <div class="auth-showcase-top">
-                    <div class="auth-logo">
-                        <span class="auth-logo-symbol"></span>
-                        <span>SISTEMA BANCO</span>
-                    </div>
-                    <span class="auth-status">Acesso protegido</span>
-                </div>
-                <div class="auth-showcase-copy">
-                    <p class="eyebrow">Internet Banking</p>
-                    <h1>Seu dinheiro,<br><strong>no seu controle.</strong></h1>
-                    <p>Uma experiência simples para acompanhar sua conta e realizar suas operações com segurança.</p>
-                </div>
-                <div class="auth-building" aria-hidden="true">
-                    <span></span><span></span><span></span><span></span>
-                </div>
-            </section>
-
-            <section class="auth-card">
-                <div class="auth-header">
-                    <button type="button" class="botao-tema" data-alternar-tema aria-label="Ativar tema escuro">
-                        <span class="tema-lua" aria-hidden="true">☾</span>
-                        <span class="tema-sol" aria-hidden="true">☀</span>
-                    </button>
-                    <p class="eyebrow">Bem-vindo de volta</p>
-                    <h2>Entre na sua conta</h2>
-                    <p id="auth-subtitulo" class="auth-subtitulo">Acesso seguro ao Internet Banking</p>
-                </div>
-
+            <aside class="auth-showcase">
+                <div class="auth-logo"><svg class="auth-logo-symbol" aria-hidden="true"><use href="/assets/banco.svg#banco"></use></svg><span>Sistema Banco</span></div>
+                <a id="voltar-inicio" href="/"><span aria-hidden="true">←</span> Voltar ao início</a>
+            </aside>
+            <section class="auth-card" aria-label="Acesso ao Sistema Banco">
                 <div class="auth-tabs" role="tablist" aria-label="Acesso ou cadastro">
-                    <button type="button" id="tab-login" class="auth-tab-btn ativo" role="tab">Acessar conta</button>
-                    <button type="button" id="tab-cadastro" class="auth-tab-btn" role="tab">Criar conta</button>
+                    <button type="button" id="tab-login" class="auth-tab-btn" role="tab"
+                            aria-controls="painel-login" aria-selected="true">Acessar conta</button>
+                    <button type="button" id="tab-cadastro" class="auth-tab-btn" role="tab"
+                            aria-controls="painel-cadastro" aria-selected="false" tabindex="-1">Criar conta</button>
                 </div>
 
-                <form id="form-login">
-                <div class="form-grupo">
-                    <label for="login-usuario">CPF ou Usuário</label>
-                    <input type="text" id="login-usuario" placeholder="Digite seu CPF (11 dígitos) ou admin" required autocomplete="username">
+                <div id="painel-login" role="tabpanel" aria-labelledby="tab-login">
+                    <h1>Entre na sua conta</h1>
+                    <form id="form-login">
+                        <div class="form-grupo">
+                            <label for="login-usuario">CPF ou Usuário</label>
+                            <input type="text" id="login-usuario" required autocomplete="username">
+                        </div>
+                        <div class="form-grupo">
+                            <label for="login-senha">Senha de acesso</label>
+                            <input type="password" id="login-senha" required autocomplete="current-password">
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="btn-submit-login">Entrar</button>
+                    </form>
                 </div>
-                <div class="form-grupo">
-                    <label for="login-senha">Senha de Acesso</label>
-                    <input type="password" id="login-senha" placeholder="Digite sua senha" required autocomplete="current-password">
-                </div>
-                <button type="submit" class="btn btn-primary" id="btn-submit-login">
-                    Entrar
-                </button>
-                </form>
 
-                <form id="form-cadastro" style="display: none;">
-                <div class="form-grupo">
-                    <label for="cad-titular">Nome Completo</label>
-                    <input type="text" id="cad-titular" placeholder="Nome completo do titular" required maxlength="100">
+                <div id="painel-cadastro" role="tabpanel" aria-labelledby="tab-cadastro" hidden>
+                    <h1>Crie sua conta</h1>
+                    <form id="form-cadastro">
+                        <div class="form-grupo cad-nome">
+                            <label for="cad-titular">Nome completo</label>
+                            <input type="text" id="cad-titular" required maxlength="100" autocomplete="name">
+                        </div>
+                        <div class="form-grupo">
+                            <label for="cad-cpf">CPF</label>
+                            <input type="text" id="cad-cpf" required maxlength="14" inputmode="numeric">
+                        </div>
+                        <div class="form-grupo">
+                            <label for="cad-tipo">Tipo de conta</label>
+                            <select id="cad-tipo" required>
+                                <option value="" selected disabled></option>
+                                <option value="CORRENTE">Conta Corrente</option>
+                                <option value="POUPANCA">Conta Poupança</option>
+                                <option value="INVESTIMENTO">Conta Investimento</option>
+                            </select>
+                        </div>
+                        <div class="form-grupo">
+                            <label for="cad-email">E-mail</label>
+                            <input type="email" id="cad-email" required maxlength="100" autocomplete="email">
+                        </div>
+                        <div class="form-grupo">
+                            <label for="cad-cep">CEP</label>
+                            <input type="text" id="cad-cep" required maxlength="9" inputmode="numeric" autocomplete="postal-code">
+                            <div id="preview-cep" class="endereco-preview" aria-live="polite"></div>
+                        </div>
+                        <div class="form-grupo">
+                            <label for="cad-saldo">Saldo inicial (R$)</label>
+                            <input type="number" id="cad-saldo" step="0.01" min="0" value="0" required
+                                   aria-describedby="cad-saldo-ajuda">
+                        </div>
+                        <div class="form-grupo">
+                            <label for="cad-senha">Senha</label>
+                            <input type="password" id="cad-senha" required minlength="8" maxlength="64"
+                                   autocomplete="new-password" aria-describedby="cad-senha-ajuda">
+                        </div>
+                        <div class="cad-ajuda">
+                            <p id="cad-saldo-ajuda">Use saldo zero com a simulação desativada.</p>
+                            <p id="cad-senha-ajuda">Senha com pelo menos 8 caracteres.</p>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="btn-submit-cadastro">Criar conta</button>
+                    </form>
                 </div>
-                <div class="form-row">
-                    <div class="form-grupo">
-                        <label for="cad-cpf">CPF</label>
-                        <input type="text" id="cad-cpf" placeholder="000.000.000-00" required maxlength="14">
-                    </div>
-                    <div class="form-grupo">
-                        <label for="cad-tipo">Tipo de Conta</label>
-                        <select id="cad-tipo" required>
-                            <option value="CORRENTE">Conta Corrente</option>
-                            <option value="POUPANCA">Conta Poupança</option>
-                            <option value="INVESTIMENTO">Conta Investimento</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-grupo">
-                    <label for="cad-email">E-mail</label>
-                    <input type="email" id="cad-email" placeholder="titular@empresa.com.br" required maxlength="100">
-                </div>
-                <div class="form-row">
-                    <div class="form-grupo">
-                        <label for="cad-cep">CEP</label>
-                        <input type="text" id="cad-cep" placeholder="00000-000" required maxlength="9">
-                        <div id="preview-cep" class="endereco-preview"></div>
-                    </div>
-                    <div class="form-grupo">
-                        <label for="cad-saldo">Aporte Inicial (R$)</label>
-                        <input type="number" id="cad-saldo" placeholder="0.00" step="0.01" min="0" value="100.00" required>
-                    </div>
-                </div>
-                <div class="form-grupo">
-                    <label for="cad-senha">Senha Numérica / Acesso (mínimo 8 dígitos)</label>
-                    <input type="password" id="cad-senha" placeholder="Mínimo 8 caracteres" required minlength="8" maxlength="64">
-                </div>
-                <button type="submit" class="btn btn-primary" id="btn-submit-cadastro">
-                    Criar minha conta
-                </button>
-                </form>
-                <p class="auth-footnote">Seus dados são tratados com segurança e privacidade.</p>
             </section>
         </div>
     </div>
@@ -122,7 +123,7 @@
         <aside class="sidebar">
             <div class="sidebar-header">
                 <div class="auth-logo">
-                    <span class="auth-logo-symbol"></span>
+                    <svg class="auth-logo-symbol" aria-hidden="true"><use href="/assets/banco.svg#banco"></use></svg>
                     <span>Sistema Banco</span>
                 </div>
                 <button type="button" id="btn-menu" class="menu-compacto" aria-controls="menu-bancario" aria-expanded="false">Menu</button>
@@ -181,10 +182,7 @@
                         <div id="user-nome" class="user-nome">Carregando...</div>
                         <div id="user-detalhe" class="user-cpf">000.000.000-00</div>
                     </div>
-                    <button type="button" class="botao-tema" data-alternar-tema aria-label="Ativar tema escuro">
-                        <span class="tema-lua" aria-hidden="true">☾</span>
-                        <span class="tema-sol" aria-hidden="true">☀</span>
-                    </button>
+                    <span id="user-avatar" class="user-avatar" aria-hidden="true">C</span>
                 </div>
             </header>
 
