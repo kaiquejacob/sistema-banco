@@ -439,6 +439,56 @@ Para usar o Swagger na validação local da imagem, acrescente `-e SPRING_PROFIL
 
 Uma conta com saldo zero demonstra consultas, autenticação e validações. Para demonstrar saques e transferências bem-sucedidos, execute a aplicação localmente apenas com `dev` e use contas fictícias financiadas com saldo simulado.
 
+## `POSTGRESQL NO SUPABASE FREE`
+
+Use um projeto novo no plano **Free**, reservado para dados fictícios. O Spring usa `DB_URL`, `POSTGRES_USER` e `POSTGRES_PASSWORD` para montar o datasource que atende à API e ao Flyway. O Flyway aplica a V1 na primeira inicialização, e o Hibernate valida o esquema. O JDBC local continua com `jdbc:postgresql://127.0.0.1:5432/banco_db` como padrão.
+
+No perfil `deploy`, o Hikari abre até **4 conexões por instância**, procura manter **1 conexão ociosa** e espera até **10 segundos** por uma conexão do pool. Esses valores limitam o uso de conexões pela API quando há pouca carga. Some o limite de todas as réplicas e reserve espaço para conexões de administração.
+
+### Preparar o projeto vazio
+
+1. No Dashboard, crie um projeto em uma organização no plano **Free** e guarde a senha do banco no gerenciador de segredos. Use o banco `postgres` desse projeto. [Plano Free do Supabase](https://supabase.com/docs/guides/platform/billing-on-supabase)
+2. Antes de iniciar a API ou aplicar a V1, abra **Integrations → Data API** e desligue **Enable Data API**. Em **Database Settings → SSL Configuration**, habilite **Enforce SSL on incoming connections** e baixe o certificado CA. [Data API](https://supabase.com/docs/guides/api/securing-your-api) · [TLS no Supabase](https://supabase.com/docs/guides/platform/ssl-enforcement)
+3. No **SQL Editor** desse projeto, crie um esquema vazio para a aplicação com `CREATE SCHEMA sistema_banco AUTHORIZATION postgres;`. Configure `SPRING_DATASOURCE_HIKARI_SCHEMA=sistema_banco` no processo da API. Assim, as tabelas da aplicação e o histórico do Flyway ficam em um esquema próprio.
+4. Abra **Connect** e copie o host e o usuário da opção escolhida. Prefira **Direct connection** quando a rede da API tiver IPv6. Se ela tiver apenas IPv4, use **Session pooler** na porta `5432`, com o usuário que inclui a referência do projeto. Use essa mesma conexão para a inicialização com Flyway. [Conexões PostgreSQL no Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres)
+
+### Configurar o JDBC com TLS
+
+Os hosts e usuários abaixo são fictícios. Escolha uma coluna e forneça `POSTGRES_PASSWORD` separadamente como segredo de execução. `sslmode=verify-full` exige TLS e verifica o certificado e o hostname da URL. [TLS no pgJDBC](https://jdbc.postgresql.org/documentation/ssl/)
+
+Na montagem manual local, monte a CA do endpoint escolhido no contêiner em `/run/certs/supabase-ca.crt`, em modo somente leitura e acessível ao UID `10001`.
+
+| Variável | Conexão direta (IPv6) | Pooler compartilhado em modo sessão (IPv4) |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://db.projetoficticio.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=/run/certs/supabase-ca.crt` | `jdbc:postgresql://aws-0-regiao-ficticia.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=/run/certs/supabase-ca.crt` |
+| `POSTGRES_USER` | `postgres` | `postgres.projetoficticio` |
+| `SPRING_DATASOURCE_HIKARI_SCHEMA` | `sistema_banco` | `sistema_banco` |
+
+No Render, adicione o certificado CA em **Environment → Secret Files** com o nome `supabase-ca.crt`. Use `sslrootcert=/etc/secrets/supabase-ca.crt` no `DB_URL` e mantenha a senha em `POSTGRES_PASSWORD`. [Secret Files no Render](https://render.com/docs/configure-environment-variables#secret-files)
+
+Exemplo fictício de `DB_URL` no Render para o pooler em modo sessão:
+
+```text
+jdbc:postgresql://aws-0-regiao-ficticia.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt
+```
+
+Inicie uma instância com `deploy`. Após o health retornar `200` com `{"status":"UP"}`, confira no SQL Editor as tabelas e a migração.
+
+```sql
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'sistema_banco' AND table_type = 'BASE TABLE'
+ORDER BY table_name;
+
+SELECT version, script, success
+FROM sistema_banco.flyway_schema_history
+ORDER BY installed_rank;
+```
+
+Espere encontrar `contas`, `enderecos`, `transacoes`, `usuarios` e `flyway_schema_history`, com a versão `1` marcada como bem-sucedida. Em uma segunda inicialização, a V1 deve continuar registrada uma única vez. Use apenas dados fictícios nesse projeto.
+
+**Validação no Supabase real.** Confirme que o projeto permanece no plano Free e que a Data API está desligada. A partir da rede onde a API vai rodar, teste o DNS e a conectividade IPv6 ou IPv4, a CA e o hostname efetivos, as credenciais e a seleção do esquema. Confira a V1 e o health no ambiente real e compare o uso de conexões com os limites exibidos no Dashboard. O [teste local com PostgreSQL descartável](#validar-a-imagem-com-um-banco-vazio) verifica a inicialização da aplicação e a migração.
+
 ## `TESTES AUTOMATIZADOS`
 
 O projeto inclui testes unitários, testes de repositório, testes de segurança, testes de concorrência e testes de integração ponta a ponta.

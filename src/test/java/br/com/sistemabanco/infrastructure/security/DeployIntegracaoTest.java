@@ -1,5 +1,6 @@
 package br.com.sistemabanco.infrastructure.security;
 
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -8,6 +9,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,6 +24,16 @@ class DeployIntegracaoTest {
 
     @Autowired
     private WebApplicationContext contexto;
+
+    @Autowired
+    private HikariDataSource dataSource;
+
+    @Test
+    void deployUsaPoolPequeno() {
+        assertEquals(4, dataSource.getMaximumPoolSize());
+        assertEquals(1, dataSource.getMinimumIdle());
+        assertEquals(10_000, dataSource.getConnectionTimeout());
+    }
 
     @Test
     void deployRestringeOsRecursosMesmoComDevPorUltimo() throws Exception {
