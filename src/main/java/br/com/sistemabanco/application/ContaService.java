@@ -77,17 +77,18 @@ public class ContaService {
     }
 
     @Transactional
-    public void sacar(String cpf, BigDecimal valor) {
+    public ResumoConta sacar(String cpf, BigDecimal valor) {
         ContaBancaria conta = buscarConta(cpf);
         int tamanhoAntes = conta.getHistorico().size();
 
         conta.sacar(valor);
 
         persistirNovasTransacoes(conta, tamanhoAntes);
+        return ResumoConta.de(conta);
     }
 
     @Transactional
-    public void transferir(String cpfOrigem, String cpfDestino, BigDecimal valor) {
+    public ResumoConta transferir(String cpfOrigem, String cpfDestino, BigDecimal valor) {
         ContaBancaria origem = buscarConta(cpfOrigem);
         ContaBancaria destino = buscarConta(cpfDestino);
 
@@ -99,6 +100,7 @@ public class ContaService {
         destino.depositar(valor, TipoTransacao.TRANSFERENCIA_RECEBIDA);
 
         contaDAO.transferirComTransacao(origem, destino, valor);
+        return ResumoConta.de(origem);
     }
 
     @Transactional

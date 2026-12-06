@@ -200,8 +200,7 @@ public class ContaController {
     @PostMapping("/me/saques")
     public ContaResponse sacar(Principal principal, @Valid @RequestBody SaqueRequest request) {
         confirmacaoDeSenha.exigir(principal.getName(), request.senha());
-        contaService.sacar(principal.getName(), request.valor());
-        return ContaResponse.de(contaService.buscarConta(principal.getName()));
+        return ContaResponse.de(contaService.sacar(principal.getName(), request.valor()));
     }
 
     // ---- Admin ----

@@ -58,7 +58,6 @@ public class TransferenciaController {
     @PostMapping
     public ContaResponse transferir(Principal principal, @Valid @RequestBody TransferenciaRequest request) {
         confirmacaoDeSenha.exigir(principal.getName(), request.senha());
-        contaService.transferir(principal.getName(), request.cpfDestino(), request.valor());
-        return ContaResponse.de(contaService.buscarConta(principal.getName()));
+        return ContaResponse.de(contaService.transferir(principal.getName(), request.cpfDestino(), request.valor()));
     }
 }
