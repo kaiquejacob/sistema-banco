@@ -34,6 +34,7 @@ jobs:
           fi
           grep -Fxq 'BOOT-INF/classes/db/migration/V1__criar_esquema_bancario.sql' <<< "$entradas"
           grep -Fxq 'BOOT-INF/classes/application.yml' <<< "$entradas"
+          grep -Fxq 'BOOT-INF/classes/application-deploy.yml' <<< "$entradas"
 
   postgresql:
     name: PostgreSQL
@@ -46,7 +47,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - run: mvn -B -Dtest=PostgresqlIntegracaoIT test
+      - run: mvn -B -Duser.timezone=UTC -Dtest=PostgresqlIntegracaoIT test
 
   javascript:
     name: JavaScript

@@ -12,10 +12,12 @@ import br.com.sistemabanco.domain.service.CepService;
 import br.com.sistemabanco.domain.util.LimiteSenhaBcrypt;
 import br.com.sistemabanco.domain.util.Validador;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 
 @Service
@@ -25,12 +27,14 @@ public class ContaService {
     private final CepService cepService;
     private final RegistroDeConta registroDeConta;
     private final boolean saldoSimuladoHabilitado;
+    private final Clock relogioBancario;
 
     public ContaService(
             ContaDAO contaDAO,
             CepService cepService,
             RegistroDeConta registroDeConta,
-            @Value("${banco.saldo-simulado.habilitado:false}") boolean saldoSimuladoHabilitado
+            @Value("${banco.saldo-simulado.habilitado:false}") boolean saldoSimuladoHabilitado,
+            @Qualifier("relogioBancario") Clock relogioBancario
     ) {
         if (contaDAO == null || cepService == null || registroDeConta == null) {
             throw new IllegalArgumentException("As dependências do serviço não podem ser nulas.");
@@ -39,6 +43,7 @@ public class ContaService {
         this.cepService = cepService;
         this.registroDeConta = registroDeConta;
         this.saldoSimuladoHabilitado = saldoSimuladoHabilitado;
+        this.relogioBancario = relogioBancario;
     }
 
     public ContaBancaria criarConta(TipoConta tipo, String titular, BigDecimal saldo, String cpf, String email, String cep, String senha) {
@@ -51,7 +56,8 @@ public class ContaService {
             throw new CpfJaCadastradoException("Já existe uma conta cadastrada para o CPF: " + cpfNormalizado);
         }
         Endereco endereco = cepService.buscarEnderecoPorCep(cep);
-        ContaBancaria conta = ContaFactory.criarConta(tipo, titular, saldo, cpfNormalizado, email, endereco);
+        ContaBancaria conta = ContaFactory.criarContaComData(
+                tipo, titular, saldo, cpfNormalizado, email, null, endereco, relogioBancario);
         conta.registrarAbertura();
         registroDeConta.registrar(conta, senha);
         return conta;

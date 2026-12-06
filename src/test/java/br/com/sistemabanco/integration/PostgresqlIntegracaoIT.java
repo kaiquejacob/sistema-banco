@@ -21,6 +21,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -31,8 +32,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -90,6 +95,9 @@ class PostgresqlIntegracaoIT {
     @MockitoSpyBean
     private ContaDAO contaDAO;
 
+    @MockitoBean(name = "relogioBancario")
+    private Clock relogioBancario;
+
     @Autowired
     private CredencialDAO credencialDAO;
 
@@ -103,6 +111,7 @@ class PostgresqlIntegracaoIT {
 
     @BeforeEach
     void prepararCenario() {
+        when(relogioBancario.instant()).thenAnswer(invocacao -> Instant.now());
         jdbc.update("DELETE FROM transacoes");
         jdbc.update("DELETE FROM contas");
         mvc = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity()).build();
@@ -112,6 +121,40 @@ class PostgresqlIntegracaoIT {
     void flywayAplicaV1NoPostgresqlReal() {
         assertEquals(List.of("1"), jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success", String.class));
+    }
+
+    @Test
+    void limiteViraAMeiaNoiteDeSaoPauloAposRelerContaComJvmUtc() {
+        TimeZone fusoOriginal = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            var antes = Instant.parse("2026-05-03T02:59:59Z");
+            var depois = antes.plusSeconds(2);
+            var horarioAntes = LocalDateTime.of(2026, 5, 2, 23, 59, 59);
+            var horarioDepois = LocalDateTime.of(2026, 5, 3, 0, 0, 1);
+            var limite = new BigDecimal("2000.00");
+            var centavo = new BigDecimal("0.01");
+
+            when(relogioBancario.instant()).thenReturn(antes);
+            criarConta(CPF_A, "5000.00");
+            contaService.sacar(CPF_A, limite);
+            var antesDaVirada = contaService.buscarConta(CPF_A);
+            assertEquals(limite, antesDaVirada.getValorSaquesHoje());
+            assertEquals(horarioAntes, antesDaVirada.getHistorico().getLast().getDataHora());
+            assertThrows(SaldoInsuficienteException.class, () -> contaService.sacar(CPF_A, centavo));
+
+            when(relogioBancario.instant()).thenReturn(depois);
+            assertEquals(0, contaService.buscarConta(CPF_A).getValorSaquesHoje().signum());
+            contaService.sacar(CPF_A, limite);
+            var depoisDaVirada = contaService.buscarConta(CPF_A);
+            assertEquals(limite, depoisDaVirada.getValorSaquesHoje());
+            assertEquals(new BigDecimal("1000.00"), depoisDaVirada.getSaldo());
+            assertEquals(List.of(horarioAntes, horarioDepois),
+                    depoisDaVirada.getHistorico().stream().map(Transacao::getDataHora).toList());
+            assertThrows(SaldoInsuficienteException.class, () -> contaService.sacar(CPF_A, centavo));
+        } finally {
+            TimeZone.setDefault(fusoOriginal);
+        }
     }
 
     @Test

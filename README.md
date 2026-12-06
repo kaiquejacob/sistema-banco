@@ -124,7 +124,9 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | ❤️ **Health check** | `GET /actuator/health` | Público | Retorna apenas o estado da aplicação |
 | 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN`, `COLETA_METRICAS` | Expõe métricas no formato Prometheus |
 
-O limite diário é calculado pela soma dos saques do dia. A conta corrente tem limite de R$ 2.000, a poupança de R$ 1.000 e a conta investimento de R$ 5.000. Transferências ficam fora dessa soma. A franquia mensal e a tarifa automática de saque da conta corrente foram removidas.
+O limite diário é calculado pela soma dos saques do dia e reinicia à meia-noite em `America/Sao_Paulo`. A conta corrente tem limite de R$ 2.000, a poupança de R$ 1.000 e a conta investimento de R$ 5.000. Transferências ficam fora dessa soma. A franquia mensal e a tarifa automática de saque da conta corrente foram removidas.
+
+Os novos lançamentos são gravados no horário de São Paulo. O extrato continua devolvendo data e hora sem offset, e os horários já gravados são preservados. No cálculo diário, o histórico é lido pela data local registrada. Registros legados gravados em outro fuso exigem conferência antes de reutilizar esse banco.
 
 Em `GET /contas/me/extrato`, o parâmetro opcional `limite` aceita inteiros de 1 a 100. A API seleciona no banco os lançamentos mais recentes por data e hora, com desempate pelo identificador, e os devolve do mais antigo ao mais recente dentro do recorte. Sem o parâmetro, retorna todo o histórico. A Visão Geral usa `?limite=3`.
 
@@ -357,10 +359,12 @@ O build padrão (`mvn package`) e a execução pelo IntelliJ servem a interface 
 ```powershell
 mvn -B -Papi -DskipTests package
 jar tf target/api/sistema-de-banco-1.0.0.jar | Select-String 'BOOT-INF/classes/(static/|db/migration/|application)'
-docker build -t sistema-banco:7.1-local .
+docker build -t sistema-banco:7.2-local .
 ```
 
 O Dockerfile compila e executa a API com Java 25. O processo usa o UID/GID `10001:10001`. A API escuta em `PORT`, com padrão `8080`. O contexto de build permite apenas o POM, os fontes Java, a configuração Spring e as migrações SQL.
+
+A imagem ativa por padrão o perfil Spring `deploy`. Nesse perfil, o único endpoint do Actuator exposto pela web é `/actuator/health`, que retorna somente o estado. Swagger, OpenAPI e saldo simulado permanecem desativados mesmo com `dev` e `deploy` ativos juntos. A execução local pode ativar apenas `dev` para usar os recursos de demonstração.
 
 ### Validar a imagem com um banco vazio
 
@@ -368,6 +372,7 @@ Em um PowerShell novo, execute os comandos abaixo. Use uma rede Docker exclusiva
 
 ```powershell
 $env:POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Senha descartável do admin' -AsSecureString)).Password
 docker network create banco-api-teste
 docker run -d --name banco-api-teste-db --network banco-api-teste `
   -e POSTGRES_DB=banco_db -e POSTGRES_USER=banco -e POSTGRES_PASSWORD postgres:18.3
@@ -386,7 +391,7 @@ if (!$bancoPronto) { throw 'O PostgreSQL descartável não iniciou.' }
 docker run -d --name banco-api-teste-app --network banco-api-teste `
   -p 127.0.0.1:18080:8081 -e PORT=8081 `
   -e DB_URL=jdbc:postgresql://banco-api-teste-db:5432/banco_db `
-  -e POSTGRES_USER=banco -e POSTGRES_PASSWORD sistema-banco:7.1-local
+  -e POSTGRES_USER=banco -e POSTGRES_PASSWORD -e ADMIN_PASSWORD sistema-banco:7.2-local
 ```
 
 Após a inicialização da API, confira o health, a migração e o acesso anônimo.
@@ -400,12 +405,27 @@ foreach ($rota in '/', '/index.html', '/css/style.css', '/js/app.js', '/assets/b
 }
 ```
 
-O health deve retornar `200` com `{"status":"UP"}`, a versão `1` deve aparecer com `success` verdadeiro e `GET /contas/me` deve retornar `401`. As rotas da interface, dos arquivos estáticos e do Swagger devem retornar erro HTTP.
+O health deve retornar `200` com `{"status":"UP"}`, a versão `1` deve aparecer com `success` verdadeiro e `GET /contas/me` deve retornar `401`. As rotas da interface e dos arquivos estáticos devem retornar `404`.
+
+Com HTTP Basic, informe a senha descartável quando o curl solicitar. `GET /contas` deve retornar `200` para o administrador. As rotas do Swagger, do OpenAPI e dos demais endpoints do Actuator devem continuar indisponíveis. Envie também um cadastro com saldo inicial positivo e confirme o `422` com `codigo: SALDO_SIMULADO_DESABILITADO`.
+
+```powershell
+$api = 'http://127.0.0.1:18080'
+foreach ($rota in '/contas', '/swagger-ui.html', '/swagger-ui/index.html', '/v3/api-docs',
+                 '/actuator', '/actuator/info', '/actuator/metrics', '/actuator/prometheus') {
+  curl.exe --noproxy '*' -u admin -sS -o NUL -w "$rota %{http_code}`n" "$api$rota"
+}
+@{
+  tipo = 'CORRENTE'; titular = 'Cliente Teste'; cpf = '52998224725'
+  email = 'cliente@example.com'; cep = '01001000'; saldoInicial = 1
+  senha = 'ClienteFicticioDeployTeste'
+} | ConvertTo-Json -Compress | curl.exe --noproxy '*' -i -H 'Content-Type: application/json' --data-binary '@-' "$api/contas"
+```
 
 ```powershell
 docker rm -fv banco-api-teste-app banco-api-teste-db
 docker network rm banco-api-teste
-Remove-Item Env:POSTGRES_PASSWORD
+Remove-Item Env:POSTGRES_PASSWORD, Env:ADMIN_PASSWORD
 ```
 
 ## `TESTES AUTOMATIZADOS`
@@ -414,7 +434,7 @@ O projeto inclui testes unitários, testes de repositório, testes de segurança
 
 ```powershell
 mvn -B test
-mvn -B "-Dtest=PostgresqlIntegracaoIT" test
+mvn -B "-Duser.timezone=UTC" "-Dtest=PostgresqlIntegracaoIT" test
 node --test "src/test/js/*.test.mjs"
 ```
 
@@ -442,7 +462,7 @@ Cenários cobertos:
 
 O Testcontainers inicia PostgreSQL 18.3 em uma porta aleatória e remove o contêiner no fim. A suíte usa credenciais e dados fictícios, aplica a V1 com Flyway e inicializa o Hibernate com `ddl-auto: validate`. O comando opera no banco descartável e usa a própria conexão de teste, inclusive para o Flyway.
 
-Os testes conferem transferências com centavos e rollback após overflow no destino, saques concorrentes e nova tentativa após releitura, remoção da credencial por `CASCADE`, proteção do histórico pela chave estrangeira e desempate entre páginas do extrato e da carteira.
+Os testes conferem transferências com centavos e rollback após overflow no destino, saques concorrentes, remoção da credencial por `CASCADE`, proteção do histórico pela chave estrangeira e desempate entre páginas do extrato e da carteira. O teste do limite diário usa um relógio controlável com a JVM em UTC, registra saques dos dois lados da meia-noite de São Paulo e relê a conta no PostgreSQL.
 
 A medição do extrato carrega 500 contas com 200 lançamentos por conta, totalizando 100.000 linhas em `transacoes`. Após `ANALYZE transacoes`, executa `EXPLAIN (ANALYZE, BUFFERS)` para um CPF, com ordenação por data e ID decrescentes, deslocamento de 20 e tamanho de página 20. O plano completo aparece na saída do teste e no relatório do Surefire.
 
@@ -502,6 +522,7 @@ sistema-de-banco/
 │   │       │   ├── style.css
 │   │       │   └── js/
 │   │       ├── application.yml
+│   │       ├── application-deploy.yml
 │   │       └── application-dev.yml
 │   └── test/
 │       └── java/br/com/sistemabanco/
@@ -540,9 +561,9 @@ docker compose exec -T prometheus wget -qO- http://127.0.0.1:9090/api/v1/targets
 
 ### Verificações de deploy
 
-- Confirme que a API e a coleta usam HTTPS com certificados válidos no ambiente publicado. A configuração HTTP do Prometheus deste repositório é para o fluxo local.
-- Confirme que o perfil `dev` está desativado, que o health público só expõe `status` e que a credencial de coleta recebe `403` nos endpoints protegidos de administração.
-- Confirme qual endereço o backend recebe atrás do proxy. Com `server.forward-headers-strategy: none`, a cota por origem usa o endereço da conexão e pode agrupar usuários no endereço do proxy. Se o deploy precisar do IP do cliente, restrinja o acesso direto ao backend e configure o encaminhamento apenas a partir de proxies confiáveis. Teste origens distintas e cabeçalhos enviados pelo próprio cliente.
+- Confirme que a API usa HTTPS com certificado válido no ambiente publicado. A configuração HTTP do Prometheus deste repositório é para o fluxo local.
+- Confirme que o perfil ativo é `deploy`, que o health público só expõe `status` e que as demais rotas do Actuator, do Swagger e do OpenAPI ficam indisponíveis mesmo para o administrador.
+- A validação no proxy real está pendente. Mantenha `server.forward-headers-strategy: none` até confirmar como o provedor identifica o cliente. A cota por origem usa o endereço da conexão e pode agrupar usuários no endereço do proxy. No ingresso real, confira o endereço recebido pelo backend, teste clientes de origens distintas e verifique que cabeçalhos enviados pelo próprio cliente não alteram a origem. Caso o provedor ofereça encaminhamento confiável, restrinja primeiro o acesso direto ao backend e valide quais proxies podem encaminhar esse endereço.
 
 ---
 
