@@ -359,12 +359,12 @@ O build padrão (`mvn package`) e a execução pelo IntelliJ servem a interface 
 ```powershell
 mvn -B -Papi -DskipTests package
 jar tf target/api/sistema-de-banco-1.0.0.jar | Select-String 'BOOT-INF/classes/(static/|db/migration/|application)'
-docker build -t sistema-banco:7.2-local .
+docker build -t sistema-banco:7.2.1-local .
 ```
 
 O Dockerfile compila e executa a API com Java 25. O processo usa o UID/GID `10001:10001`. A API escuta em `PORT`, com padrão `8080`. O contexto de build permite apenas o POM, os fontes Java, a configuração Spring e as migrações SQL.
 
-A imagem ativa por padrão o perfil Spring `deploy`. Nesse perfil, o único endpoint do Actuator exposto pela web é `/actuator/health`, que retorna somente o estado. Swagger, OpenAPI e saldo simulado permanecem desativados mesmo com `dev` e `deploy` ativos juntos. A execução local pode ativar apenas `dev` para usar os recursos de demonstração.
+A imagem ativa por padrão o perfil Spring `deploy`. Nesse perfil, o único endpoint do Actuator exposto pela web é `/actuator/health`, que retorna somente o estado. Swagger e OpenAPI ficam desativados em `deploy` e `deploy,dev`. Para uma demonstração pública da documentação, ative explicitamente `deploy,demo`. O perfil `dev` sozinho mantém a página inicial e os recursos de demonstração local.
 
 ### Validar a imagem com um banco vazio
 
@@ -391,7 +391,7 @@ if (!$bancoPronto) { throw 'O PostgreSQL descartável não iniciou.' }
 docker run -d --name banco-api-teste-app --network banco-api-teste `
   -p 127.0.0.1:18080:8081 -e PORT=8081 `
   -e DB_URL=jdbc:postgresql://banco-api-teste-db:5432/banco_db `
-  -e POSTGRES_USER=banco -e POSTGRES_PASSWORD -e ADMIN_PASSWORD sistema-banco:7.2-local
+  -e POSTGRES_USER=banco -e POSTGRES_PASSWORD -e ADMIN_PASSWORD sistema-banco:7.2.1-local
 ```
 
 Após a inicialização da API, confira o health, a migração e o acesso anônimo.
@@ -427,6 +427,17 @@ docker rm -fv banco-api-teste-app banco-api-teste-db
 docker network rm banco-api-teste
 Remove-Item Env:POSTGRES_PASSWORD, Env:ADMIN_PASSWORD
 ```
+
+### Roteiro de demonstração para recrutadores
+
+Para usar o Swagger na validação local da imagem, acrescente `-e SPRING_PROFILES_ACTIVE=deploy,demo` ao comando de inicialização da API, antes do nome da imagem. Abra `http://127.0.0.1:18080/` para chegar ao Swagger UI. A documentação e o health são públicos. As operações protegidas continuam exigindo HTTP Basic e o papel apropriado.
+
+1. Abra `GET /actuator/health` no Swagger, clique em **Try it out** e **Execute**. A resposta esperada é `200` com `{"status":"UP"}`.
+2. Em `POST /contas`, use o [exemplo de cadastro](#1-criar-conta) com dados fictícios, um CEP válido e `"saldoInicial": 0`. Guarde o CPF e a senha dessa conta de teste.
+3. Clique em **Authorize**, informe o CPF e a senha em `basicAuth` e execute `GET /contas/me` ou `GET /contas/me/extrato`. A conta nova começa com saldo zero e extrato vazio.
+4. Para conferir os limites de acesso, tente `GET /contas` com a conta cliente para ver `403`. Depois de sair em **Authorize**, repita `GET /contas/me` para ver `401`. Com a conta cliente autenticada, um depósito simulado devolve `422` com `SALDO_SIMULADO_DESABILITADO`.
+
+Uma conta com saldo zero demonstra consultas, autenticação e validações. Para demonstrar saques e transferências bem-sucedidos, execute a aplicação localmente apenas com `dev` e use contas fictícias financiadas com saldo simulado.
 
 ## `TESTES AUTOMATIZADOS`
 
@@ -523,6 +534,7 @@ sistema-de-banco/
 │   │       │   └── js/
 │   │       ├── application.yml
 │   │       ├── application-deploy.yml
+│   │       ├── application-demo.yml
 │   │       └── application-dev.yml
 │   └── test/
 │       └── java/br/com/sistemabanco/
@@ -562,7 +574,7 @@ docker compose exec -T prometheus wget -qO- http://127.0.0.1:9090/api/v1/targets
 ### Verificações de deploy
 
 - Confirme que a API usa HTTPS com certificado válido no ambiente publicado. A configuração HTTP do Prometheus deste repositório é para o fluxo local.
-- Confirme que o perfil ativo é `deploy`, que o health público só expõe `status` e que as demais rotas do Actuator, do Swagger e do OpenAPI ficam indisponíveis mesmo para o administrador.
+- Confirme que o health público só expõe `status` e que as demais rotas do Actuator ficam indisponíveis mesmo para o administrador. Mantenha o perfil `deploy` para a API padrão e ative `deploy,demo` apenas quando quiser expor Swagger UI e OpenAPI.
 - A validação no proxy real está pendente. Mantenha `server.forward-headers-strategy: none` até confirmar como o provedor identifica o cliente. A cota por origem usa o endereço da conexão e pode agrupar usuários no endereço do proxy. No ingresso real, confira o endereço recebido pelo backend, teste clientes de origens distintas e verifique que cabeçalhos enviados pelo próprio cliente não alteram a origem. Caso o provedor ofereça encaminhamento confiável, restrinja primeiro o acesso direto ao backend e valide quais proxies podem encaminhar esse endereço.
 
 ---

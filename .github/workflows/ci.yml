@@ -35,6 +35,7 @@ jobs:
           grep -Fxq 'BOOT-INF/classes/db/migration/V1__criar_esquema_bancario.sql' <<< "$entradas"
           grep -Fxq 'BOOT-INF/classes/application.yml' <<< "$entradas"
           grep -Fxq 'BOOT-INF/classes/application-deploy.yml' <<< "$entradas"
+          grep -Fxq 'BOOT-INF/classes/application-demo.yml' <<< "$entradas"
 
   postgresql:
     name: PostgreSQL

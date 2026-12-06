@@ -8,7 +8,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
-@Profile("dev & !deploy")
+@Profile("(dev & !deploy) | (deploy & demo)")
 public class SwaggerSecurityConfig {
 
     @Bean

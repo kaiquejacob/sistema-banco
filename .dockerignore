@@ -9,6 +9,7 @@
 !src/main/resources/application.yml
 !src/main/resources/application-dev.yml
 !src/main/resources/application-deploy.yml
+!src/main/resources/application-demo.yml
 !src/main/resources/db/
 !src/main/resources/db/migration/
 !src/main/resources/db/migration/*.sql
