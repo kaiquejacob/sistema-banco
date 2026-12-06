@@ -23,6 +23,17 @@ jobs:
           java-version: '25'
           cache: maven
       - run: mvn -B test
+      - name: Verificar conteúdo do JAR de deploy
+        shell: bash
+        run: |
+          mvn -B -Papi -DskipTests package
+          entradas="$(jar tf target/api/sistema-de-banco-1.0.0.jar)"
+          if grep -q '^BOOT-INF/classes/static/' <<< "$entradas"; then
+            echo "O JAR de deploy contém arquivos estáticos."
+            exit 1
+          fi
+          grep -Fxq 'BOOT-INF/classes/db/migration/V1__criar_esquema_bancario.sql' <<< "$entradas"
+          grep -Fxq 'BOOT-INF/classes/application.yml' <<< "$entradas"
 
   postgresql:
     name: PostgreSQL

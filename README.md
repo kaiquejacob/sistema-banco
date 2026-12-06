@@ -350,6 +350,64 @@ curl -u admin \
 
 ---
 
+## `BUILD DA API PARA DEPLOY`
+
+O build padrão (`mvn package`) e a execução pelo IntelliJ servem a interface web. O perfil Maven `api` gera `target/api/sistema-de-banco-1.0.0.jar` com a configuração Spring e as migrações Flyway. O JAR da API exclui `BOOT-INF/classes/static/`. O perfil Spring padrão mantém o Swagger e o saldo simulado desativados.
+
+```powershell
+mvn -B -Papi -DskipTests package
+jar tf target/api/sistema-de-banco-1.0.0.jar | Select-String 'BOOT-INF/classes/(static/|db/migration/|application)'
+docker build -t sistema-banco:7.1-local .
+```
+
+O Dockerfile compila e executa a API com Java 25. O processo usa o UID/GID `10001:10001`. A API escuta em `PORT`, com padrão `8080`. O contexto de build permite apenas o POM, os fontes Java, a configuração Spring e as migrações SQL.
+
+### Validar a imagem com um banco vazio
+
+Em um PowerShell novo, execute os comandos abaixo. Use uma rede Docker exclusiva para o teste e uma senha descartável. O único acesso pelo host fica em `127.0.0.1:18080`.
+
+```powershell
+$env:POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+docker network create banco-api-teste
+docker run -d --name banco-api-teste-db --network banco-api-teste `
+  -e POSTGRES_DB=banco_db -e POSTGRES_USER=banco -e POSTGRES_PASSWORD postgres:18.3
+
+$bancoPronto = $false
+for ($tentativa = 0; $tentativa -lt 30; $tentativa++) {
+  docker exec banco-api-teste-db pg_isready -h 127.0.0.1 -U banco -d banco_db
+  if ($LASTEXITCODE -eq 0) {
+    $bancoPronto = $true
+    break
+  }
+  Start-Sleep -Seconds 1
+}
+if (!$bancoPronto) { throw 'O PostgreSQL descartável não iniciou.' }
+
+docker run -d --name banco-api-teste-app --network banco-api-teste `
+  -p 127.0.0.1:18080:8081 -e PORT=8081 `
+  -e DB_URL=jdbc:postgresql://banco-api-teste-db:5432/banco_db `
+  -e POSTGRES_USER=banco -e POSTGRES_PASSWORD sistema-banco:7.1-local
+```
+
+Após a inicialização da API, confira o health, a migração e o acesso anônimo.
+
+```powershell
+curl.exe --noproxy '*' -i http://127.0.0.1:18080/actuator/health
+docker exec banco-api-teste-db psql -U banco -d banco_db -c "SELECT version, success FROM flyway_schema_history WHERE version = '1';"
+foreach ($rota in '/', '/index.html', '/css/style.css', '/js/app.js', '/assets/banco.svg',
+                 '/swagger-ui.html', '/v3/api-docs', '/contas/me') {
+  curl.exe --noproxy '*' -sS -o NUL -w "$rota %{http_code}`n" "http://127.0.0.1:18080$rota"
+}
+```
+
+O health deve retornar `200` com `{"status":"UP"}`, a versão `1` deve aparecer com `success` verdadeiro e `GET /contas/me` deve retornar `401`. As rotas da interface, dos arquivos estáticos e do Swagger devem retornar erro HTTP.
+
+```powershell
+docker rm -fv banco-api-teste-app banco-api-teste-db
+docker network rm banco-api-teste
+Remove-Item Env:POSTGRES_PASSWORD
+```
+
 ## `TESTES AUTOMATIZADOS`
 
 O projeto inclui testes unitários, testes de repositório, testes de segurança, testes de concorrência e testes de integração ponta a ponta.
