@@ -2,7 +2,7 @@
 
 [Voltar ao README](../README.md)
 
-O GitHub Actions já roda as três suítes e verifica o conteúdo do JAR da API. O CD será ativado no Render após o merge na `main`. No serviço vinculado ao repositório pelo GitHub, selecione a branch `main` e configure **Settings → Auto-Deploy → After CI Checks Pass**. [Deploy automático no Render](https://render.com/docs/deploys#configuring-auto-deploys)
+O GitHub Actions já roda as três suítes e verifica o conteúdo do JAR da API. O serviço no Render está vinculado à branch `main` e configurado com **Settings → Auto-Deploy → After CI Checks Pass**. [Deploy automático no Render](https://render.com/docs/deploys#configuring-auto-deploys)
 
 ## Configurar o serviço no Render
 

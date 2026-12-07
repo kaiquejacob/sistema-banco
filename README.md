@@ -10,6 +10,10 @@
   <strong>KAIQUE JACOB</strong> · Java 25 · Spring Boot 4 · Spring Security · PostgreSQL · Docker
 </p>
 
+<p>API REST bancária em Java com deploy no Render e PostgreSQL no Supabase.</p>
+
+[**Testar a API no Swagger**](https://sistema-banco-api.onrender.com/) · [Verificar o health](https://sistema-banco-api.onrender.com/actuator/health)
+
 </div>
 
 ---
@@ -22,6 +26,11 @@
 ![Spring Data JPA](https://img.shields.io/badge/Spring%20Data%20JPA-0B0F14?style=for-the-badge)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-0B0F14?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-0B0F14?style=for-the-badge)
+![Flyway](https://img.shields.io/badge/Flyway-0B0F14?style=for-the-badge&logo=flyway&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-0B0F14?style=for-the-badge&logo=githubactions&logoColor=white)
+![Render](https://img.shields.io/badge/Render-0B0F14?style=for-the-badge&logo=render&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-0B0F14?style=for-the-badge&logo=supabase&logoColor=white)
+![Swagger](https://img.shields.io/badge/Swagger-0B0F14?style=for-the-badge&logo=swagger&logoColor=white)
 ![Prometheus](https://img.shields.io/badge/Prometheus-0B0F14?style=for-the-badge)
 ![Grafana](https://img.shields.io/badge/Grafana-0B0F14?style=for-the-badge)
 
@@ -189,7 +198,7 @@ O perfil Maven `api` gera o JAR de deploy com as migrações Flyway. A imagem Do
 mvn -B -Papi -DskipTests package
 ```
 
-O GitHub Actions já executa o CI. O CD será configurado no Render após o merge na `main`. Consulte o [guia de deploy](docs/deploy.md) para construir e validar a imagem e configurar a publicação.
+O GitHub Actions roda os testes Java, PostgreSQL e JavaScript e verifica o JAR de deploy. O Render está configurado para publicar a partir da `main` com **After CI Checks Pass**. A demonstração usa planos gratuitos, e a primeira chamada pode demorar após um período sem uso. Consulte o [guia de deploy](docs/deploy.md).
 
 ## `POSTGRESQL NO SUPABASE FREE`
 
