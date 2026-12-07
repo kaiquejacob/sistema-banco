@@ -11,6 +11,7 @@ import br.com.sistemabanco.presentation.responses.ContaResponse;
 import br.com.sistemabanco.presentation.responses.ExtratoResponse;
 import br.com.sistemabanco.presentation.responses.PaginaResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +23,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -55,7 +56,9 @@ public class ContaController {
     @Operation(summary = "Cadastra uma nova conta bancária",
             description = "Cadastro público. Com saldo simulado desabilitado, informe saldoInicial igual a zero.")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Conta criada"),
+            @ApiResponse(responseCode = "201", description = "Conta criada",
+                    headers = @Header(name = HttpHeaders.LOCATION, description = "Caminho da conta criada",
+                            schema = @Schema(type = "string", example = "/contas/me"))),
             @ApiResponse(responseCode = "400", description = "Dados inválidos",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class))),
@@ -81,12 +84,7 @@ public class ContaController {
                 request.senha()
         );
 
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/me")
-                .build()
-                .toUri();
-
-        return ResponseEntity.created(location).body(ContaResponse.de(conta));
+        return ResponseEntity.created(URI.create("/contas/me")).body(ContaResponse.de(conta));
     }
 
     // ---- Cliente: o CPF vem do login, nunca da URL nem do corpo ----

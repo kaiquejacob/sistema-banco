@@ -82,7 +82,7 @@ class ContaControllerTest {
                                  "cep":"01001000","tipo":"CORRENTE","saldoInicial":100.00,"senha":"Senha#1234"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "http://localhost/contas/me"))
+                .andExpect(header().string("Location", "/contas/me"))
                 .andExpect(jsonPath("$.cpf").value(CPF))
                 .andExpect(jsonPath("$.tipo").value("CORRENTE"))
                 .andExpect(jsonPath("$.saldo").value(100.00));
