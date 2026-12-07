@@ -1,4 +1,7 @@
 banco:
+  diagnostico:
+    origem:
+      health: false
   saldo-simulado:
     habilitado: false
 
