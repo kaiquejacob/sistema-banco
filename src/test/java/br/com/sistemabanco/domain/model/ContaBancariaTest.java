@@ -8,13 +8,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ContaBancariaTest {
 
@@ -66,31 +68,30 @@ class ContaBancariaTest {
 
     @Test
     void deveLiberarLimiteNaViradaDoDiaSemApagarExtrato() {
-        LocalDate hoje = LocalDate.now();
-        LocalDate amanha = hoje.plusDays(1);
+        Clock relogio = mock(Clock.class);
+        var antesDaVirada = Instant.parse("2026-05-03T02:59:59Z");
+        when(relogio.instant()).thenReturn(antesDaVirada);
         ContaCorrente conta = new ContaCorrente("Cliente Teste", new BigDecimal("5000.00"),
-                "12345678909", "teste@email.com", endereco);
+                "12345678909", "teste@email.com", null, endereco, relogio);
         BigDecimal limite = new BigDecimal("2000.00");
         conta.sacar(limite);
 
-        try (var calendario = mockStatic(LocalDate.class, CALLS_REAL_METHODS)) {
-            calendario.when(LocalDate::now).thenReturn(amanha);
-
-            assertEquals(BigDecimal.ZERO, conta.getValorSaquesHoje());
-            conta.sacar(limite);
-            assertEquals(limite, conta.getValorSaquesHoje());
-            assertEquals(new BigDecimal("1000.00"), conta.getSaldo());
-            assertEquals(2, conta.getHistorico().size());
-        }
+        when(relogio.instant()).thenReturn(antesDaVirada.plusSeconds(1));
+        assertEquals(BigDecimal.ZERO, conta.getValorSaquesHoje());
+        conta.sacar(limite);
+        assertEquals(limite, conta.getValorSaquesHoje());
+        assertEquals(new BigDecimal("1000.00"), conta.getSaldo());
+        assertEquals(2, conta.getHistorico().size());
     }
 
     @Test
     void deveRestaurarSaquesDeHojeAoCarregarOHistorico() {
+        Clock relogio = Clock.fixed(Instant.parse("2026-05-02T15:00:00Z"), ZoneOffset.UTC);
         ContaCorrente conta = new ContaCorrente("Cliente Teste", new BigDecimal("3000.00"),
-                "12345678909", "teste@email.com", endereco);
+                "12345678909", "teste@email.com", null, endereco, relogio);
 
         conta.adicionarTransacaoExistente(
-                new Transacao(TipoTransacao.SAQUE, new BigDecimal("2000.00"), LocalDateTime.now()));
+                new Transacao(TipoTransacao.SAQUE, new BigDecimal("2000.00"), LocalDateTime.of(2026, 5, 2, 9, 0)));
 
         assertEquals(0, new BigDecimal("2000.00").compareTo(conta.getValorSaquesHoje()));
         assertThrows(SaldoInsuficienteException.class,
@@ -99,15 +100,17 @@ class ContaBancariaTest {
 
     @Test
     void naoDeveContarSaquesDeOntemNemOutrosTipos() {
+        Clock relogio = Clock.fixed(Instant.parse("2026-05-02T15:00:00Z"), ZoneOffset.UTC);
+        var hoje = LocalDateTime.of(2026, 5, 2, 9, 0);
         ContaCorrente conta = new ContaCorrente("Cliente Teste", new BigDecimal("3000.00"),
-                "12345678909", "teste@email.com", endereco);
+                "12345678909", "teste@email.com", null, endereco, relogio);
 
         conta.adicionarTransacaoExistente(
-                new Transacao(TipoTransacao.SAQUE, new BigDecimal("2000.00"), LocalDateTime.now().minusDays(1)));
+                new Transacao(TipoTransacao.SAQUE, new BigDecimal("2000.00"), hoje.minusDays(1)));
         conta.adicionarTransacaoExistente(
-                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("500.00"), LocalDateTime.now()));
+                new Transacao(TipoTransacao.DEPOSITO, new BigDecimal("500.00"), hoje));
         conta.adicionarTransacaoExistente(
-                new Transacao(TipoTransacao.TRANSFERENCIA_ENVIADA, new BigDecimal("700.00"), LocalDateTime.now()));
+                new Transacao(TipoTransacao.TRANSFERENCIA_ENVIADA, new BigDecimal("700.00"), hoje));
 
         assertEquals(0, BigDecimal.ZERO.compareTo(conta.getValorSaquesHoje()));
         conta.sacar(new BigDecimal("2000.00"));

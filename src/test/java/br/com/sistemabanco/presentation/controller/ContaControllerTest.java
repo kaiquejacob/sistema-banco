@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,7 +82,7 @@ class ContaControllerTest {
                                  "cep":"01001000","tipo":"CORRENTE","saldoInicial":100.00,"senha":"Senha#1234"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "http://localhost/contas/me"))
+                .andExpect(header().string("Location", "/contas/me"))
                 .andExpect(jsonPath("$.cpf").value(CPF))
                 .andExpect(jsonPath("$.tipo").value("CORRENTE"))
                 .andExpect(jsonPath("$.saldo").value(100.00));
@@ -171,16 +173,20 @@ class ContaControllerTest {
 
     @Test
     void deveSacarDaMinhaConta() throws Exception {
-        when(contaService.buscarConta(CPF)).thenReturn(conta("80.00"));
+        when(contaService.sacar(CPF, new BigDecimal("20.00")))
+                .thenReturn(new ResumoConta(CPF, "Maria Souza", TipoConta.CORRENTE, new BigDecimal("80.00")));
 
         mockMvc.perform(post("/contas/me/saques")
                         .principal(CLIENTE)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"valor\":20.00,\"senha\":\"confirmacao-teste\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(80.00));
+                .andExpect(content().json("""
+                        {"cpf":"12345678909","titular":"Maria Souza","tipo":"CORRENTE","saldo":80.00}
+                        """, JsonCompareMode.STRICT));
 
         verify(contaService).sacar(eq(CPF), any(BigDecimal.class));
+        verifyNoMoreInteractions(contaService);
     }
 
     @Test
@@ -200,7 +206,8 @@ class ContaControllerTest {
 
     @Test
     void deveTransferirUsandoOClienteLogadoComoOrigem() throws Exception {
-        when(contaService.buscarConta(CPF)).thenReturn(conta("900.00"));
+        when(contaService.transferir(CPF, "11144477735", new BigDecimal("100.00")))
+                .thenReturn(new ResumoConta(CPF, "Maria Souza", TipoConta.CORRENTE, new BigDecimal("900.00")));
 
         mockMvc.perform(post("/transferencias")
                         .principal(CLIENTE)
@@ -209,9 +216,12 @@ class ContaControllerTest {
                                 {"cpfDestino":"11144477735","valor":100.00,"senha":"confirmacao-teste"}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(900.00));
+                .andExpect(content().json("""
+                        {"cpf":"12345678909","titular":"Maria Souza","tipo":"CORRENTE","saldo":900.00}
+                        """, JsonCompareMode.STRICT));
 
         verify(contaService).transferir(eq(CPF), eq("11144477735"), any(BigDecimal.class));
+        verifyNoMoreInteractions(contaService);
     }
 
     // ---- admin ----

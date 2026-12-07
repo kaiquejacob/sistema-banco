@@ -1,0 +1,42 @@
+banco:
+  cotas:
+    render:
+      habilitado: false
+  saldo-simulado:
+    habilitado: false
+
+server:
+  forward-headers-strategy: none
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+      connection-timeout: 10000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "deploy & !demo"
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

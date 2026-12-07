@@ -4,6 +4,7 @@ import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.EmailInvalidoException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Locale;
 
@@ -12,11 +13,16 @@ public class ContaInvestimento extends ContaBancaria {
     private static final BigDecimal TAXA_ADMINISTRACAO = new BigDecimal("20.00");
 
     public ContaInvestimento(String titular, BigDecimal saldo, String cpf, String email, Endereco endereco) throws CpfInvalidoException, EmailInvalidoException {
-        super(titular, saldo, TipoConta.INVESTIMENTO, cpf, email, LocalDate.now(), endereco);
+        this(titular, saldo, cpf, email, null, endereco);
     }
 
     public ContaInvestimento(String titular, BigDecimal saldo, String cpf, String email, LocalDate dataAbertura, Endereco endereco) throws CpfInvalidoException, EmailInvalidoException {
-        super(titular, saldo, TipoConta.INVESTIMENTO, cpf, email, dataAbertura, endereco);
+        this(titular, saldo, cpf, email, dataAbertura, endereco, Clock.systemUTC());
+    }
+
+    public ContaInvestimento(String titular, BigDecimal saldo, String cpf, String email, LocalDate dataAbertura,
+                         Endereco endereco, Clock relogio) {
+        super(titular, saldo, TipoConta.INVESTIMENTO, cpf, email, dataAbertura, endereco, relogio);
     }
 
     public BigDecimal calcularRendimentoMensal() {

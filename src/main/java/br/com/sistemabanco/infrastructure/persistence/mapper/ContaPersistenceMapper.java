@@ -2,12 +2,12 @@ package br.com.sistemabanco.infrastructure.persistence.mapper;
 
 import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.EmailInvalidoException;
+import br.com.sistemabanco.domain.factory.ContaFactory;
 import br.com.sistemabanco.domain.model.ContaBancaria;
-import br.com.sistemabanco.domain.model.ContaCorrente;
-import br.com.sistemabanco.domain.model.ContaInvestimento;
-import br.com.sistemabanco.domain.model.ContaPoupanca;
 import br.com.sistemabanco.domain.model.Endereco;
 import br.com.sistemabanco.infrastructure.persistence.entity.ContaEntity;
+
+import java.time.Clock;
 
 public final class ContaPersistenceMapper {
 
@@ -27,7 +27,7 @@ public final class ContaPersistenceMapper {
         entity.setDataAbertura(conta.getDataAbertura());
     }
 
-    public static ContaBancaria toDomain(ContaEntity entity)
+    public static ContaBancaria toDomain(ContaEntity entity, Clock relogio)
             throws CpfInvalidoException, EmailInvalidoException {
 
         Endereco endereco =
@@ -35,33 +35,7 @@ public final class ContaPersistenceMapper {
                         entity.getEndereco()
                 );
 
-        return switch (entity.getTipo()) {
-            case CORRENTE -> new ContaCorrente(
-                    entity.getTitular(),
-                    entity.getSaldo(),
-                    entity.getCpf(),
-                    entity.getEmail(),
-                    entity.getDataAbertura(),
-                    endereco
-            );
-
-            case POUPANCA -> new ContaPoupanca(
-                    entity.getTitular(),
-                    entity.getSaldo(),
-                    entity.getCpf(),
-                    entity.getEmail(),
-                    entity.getDataAbertura(),
-                    endereco
-            );
-
-            case INVESTIMENTO -> new ContaInvestimento(
-                    entity.getTitular(),
-                    entity.getSaldo(),
-                    entity.getCpf(),
-                    entity.getEmail(),
-                    entity.getDataAbertura(),
-                    endereco
-            );
-        };
+        return ContaFactory.criarContaComData(entity.getTipo(), entity.getTitular(), entity.getSaldo(),
+                entity.getCpf(), entity.getEmail(), entity.getDataAbertura(), endereco, relogio);
     }
 }

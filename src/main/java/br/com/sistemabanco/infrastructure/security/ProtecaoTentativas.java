@@ -2,6 +2,7 @@ package br.com.sistemabanco.infrastructure.security;
 
 import br.com.sistemabanco.domain.exception.SenhaConfirmacaoInvalidaException;
 import br.com.sistemabanco.domain.util.Validador;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -21,7 +22,7 @@ public class ProtecaoTentativas {
     private final JanelaDeTentativas cadastros;
     private final JanelaDeTentativas confirmacoes;
 
-    public ProtecaoTentativas(Clock relogioTentativas) {
+    public ProtecaoTentativas(@Qualifier("relogioTentativas") Clock relogioTentativas) {
         Arrays.setAll(travas, indice -> new Object());
         Duration cincoMinutos = Duration.ofMinutes(5);
         loginsPorOrigem = new JanelaDeTentativas(relogioTentativas, cincoMinutos, 20, CAPACIDADE_POR_COTA);

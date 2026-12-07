@@ -1,6 +1,9 @@
 package br.com.sistemabanco.domain.model;
 
+import br.com.sistemabanco.domain.util.HorarioBancario;
+
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -12,7 +15,7 @@ public class Transacao {
     private final LocalDateTime dataHora;
 
     public Transacao(TipoTransacao tipo, BigDecimal valor) {
-        this(tipo, valor, LocalDateTime.now());
+        this(tipo, valor, HorarioBancario.agora(Clock.systemUTC()));
     }
 
     public Transacao(TipoTransacao tipo, BigDecimal valor, LocalDateTime dataHora) {

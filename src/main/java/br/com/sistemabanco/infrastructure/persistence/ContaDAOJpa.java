@@ -3,6 +3,7 @@ package br.com.sistemabanco.infrastructure.persistence;
 import br.com.sistemabanco.domain.exception.*;
 import br.com.sistemabanco.domain.model.*;
 import br.com.sistemabanco.domain.repository.ContaDAO;
+import br.com.sistemabanco.domain.util.HorarioBancario;
 import br.com.sistemabanco.infrastructure.persistence.entity.ContaEntity;
 import br.com.sistemabanco.infrastructure.persistence.entity.EnderecoEntity;
 import br.com.sistemabanco.infrastructure.persistence.entity.TransacaoEntity;
@@ -12,6 +13,7 @@ import br.com.sistemabanco.infrastructure.persistence.mapper.TransacaoPersistenc
 import br.com.sistemabanco.infrastructure.persistence.repository.ContaJpaRepository;
 import br.com.sistemabanco.infrastructure.persistence.repository.EnderecoJpaRepository;
 import br.com.sistemabanco.infrastructure.persistence.repository.TransacaoJpaRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
@@ -23,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,16 +37,19 @@ public class ContaDAOJpa implements ContaDAO {
     private final EnderecoJpaRepository enderecoRepository;
     private final TransacaoJpaRepository transacaoRepository;
     private final TransactionTemplate consultaEmNovaTransacao;
+    private final Clock relogioBancario;
 
     public ContaDAOJpa(
             ContaJpaRepository contaRepository,
             EnderecoJpaRepository enderecoRepository,
             TransacaoJpaRepository transacaoRepository,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            @Qualifier("relogioBancario") Clock relogioBancario
     ) {
         this.contaRepository = contaRepository;
         this.enderecoRepository = enderecoRepository;
         this.transacaoRepository = transacaoRepository;
+        this.relogioBancario = relogioBancario;
 
         this.consultaEmNovaTransacao = new TransactionTemplate(transactionManager);
         this.consultaEmNovaTransacao.setPropagationBehavior(
@@ -250,7 +256,7 @@ public class ContaDAOJpa implements ContaDAO {
 
     private ContaBancaria converterParaDominio(ContaEntity entity) {
         try {
-            return ContaPersistenceMapper.toDomain(entity);
+            return ContaPersistenceMapper.toDomain(entity, relogioBancario);
         } catch (CpfInvalidoException | EmailInvalidoException exception) {
             throw new IllegalStateException(
                     "Os dados da conta armazenados no banco são inválidos.",
@@ -323,6 +329,6 @@ public class ContaDAOJpa implements ContaDAO {
             }
         }
 
-        return new Transacao(tipoEsperado, valor);
+        return new Transacao(tipoEsperado, valor, HorarioBancario.agora(relogioBancario));
     }
 }

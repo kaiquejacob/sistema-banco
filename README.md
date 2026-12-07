@@ -4,6 +4,8 @@
 
 <h1>SISTEMA DE BANCO</h1>
 
+[![CI](https://github.com/kaiquejacob/sistema-banco/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kaiquejacob/sistema-banco/actions/workflows/ci.yml)
+
 <p>
   <strong>KAIQUE JACOB</strong> · Java 25 · Spring Boot 4 · Spring Security · PostgreSQL · Docker
 </p>
@@ -29,19 +31,7 @@
 
 API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**, **Spring Security**, **Spring Data JPA** e **PostgreSQL**.
 
-O sistema oferece:
-
-- 🏦 **Cadastro de contas** corrente, poupança e investimento.
-- 💰 **Saques** com limite diário e histórico de transações, além de depósitos simulados no perfil local.
-- 🔁 **Transferências** entre contas com débito e crédito em uma única transação.
-- 🧾 **Extrato** e consulta da própria conta por meio de rotas `/me`.
-- 🔐 **Autenticação HTTP Basic** com usuários `CLIENTE` e `ADMIN`.
-- 🛡️ **Controle de acesso por papel**, impedindo que um cliente opere a conta de outro usuário.
-- 🖥️ **Interface web integrada** para login, cadastro, operações bancárias e área administrativa.
-- 📈 **Observabilidade** com Actuator, Prometheus e Grafana.
-- 📘 **Documentação interativa** com OpenAPI e Swagger UI.
-
-Os dados são persistidos em **PostgreSQL**, estruturados sob princípios de **Domain-Driven Design (DDD)**, **Clean Architecture** e **Ports & Adapters**.
+O sistema oferece cadastro de contas corrente, poupança e investimento, consulta de saldo e extrato, saques e transferências. A interface web atende clientes e administradores. O perfil local `dev` também permite depósitos simulados.
 
 ---
 
@@ -82,32 +72,16 @@ Os dados são persistidos em **PostgreSQL**, estruturados sob princípios de **D
 
 ## `CONCEITOS APLICADOS`
 
-```text
-SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
-
-[✓] Arquitetura em camadas com Domain-Driven Design (DDD)
-[✓] Separação entre application, domain, infrastructure e presentation
-[✓] Domínio rico com ContaBancaria, ContaCorrente, Poupança e Investimento
-[✓] Padrão Factory para criação de contas
-[✓] Ports & Adapters com ContaDAO e CredencialDAO
-[✓] Persistência com Spring Data JPA, Hibernate e PostgreSQL
-[✓] Controle de concorrência com lock otimista (@Version)
-[✓] Transações com Spring @Transactional
-[✓] Autenticação e autorização com Spring Security
-[✓] HTTP Basic stateless com papéis CLIENTE e ADMIN
-[✓] Senhas armazenadas com BCrypt
-[✓] Validação de entrada com Bean Validation
-[✓] Tratamento de erros com ProblemDetail (RFC 9457)
-[✓] Integração externa com ViaCEP
-[✓] Interface web com HTML, CSS e JavaScript
-[✓] Documentação OpenAPI e Swagger UI
-[✓] Observabilidade com Actuator, Micrometer, Prometheus e Grafana
-[✓] Testes unitários, de integração e de concorrência com JUnit 5
-```
+- Domínio bancário separado dos adaptadores HTTP, JPA e ViaCEP.
+- Criação de contas com Factory e persistência por portas de repositório.
+- Transferências transacionais e controle de concorrência com lock otimista (`@Version`).
+- Validação de entrada com Bean Validation e erros no formato `ProblemDetail`.
 
 ---
 
 ## `ENDPOINTS DA API`
+
+[Abrir o Swagger público](https://sistema-banco-api.onrender.com/)
 
 | Operação | Método / Endpoint | Acesso | Descrição |
 |---|---|---|---|
@@ -124,15 +98,9 @@ SISTEMA DE BANCO (SPRING BOOT 4 + JAVA 25)
 | ❤️ **Health check** | `GET /actuator/health` | Público | Retorna apenas o estado da aplicação |
 | 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN`, `COLETA_METRICAS` | Expõe métricas no formato Prometheus |
 
-O limite diário é calculado pela soma dos saques do dia. A conta corrente tem limite de R$ 2.000, a poupança de R$ 1.000 e a conta investimento de R$ 5.000. Transferências ficam fora dessa soma. A franquia mensal e a tarifa automática de saque da conta corrente foram removidas.
+Para testar no Swagger, execute `GET /actuator/health`. Depois, crie uma conta em `POST /contas` com dados fictícios, um CEP válido e `saldoInicial: 0`. A resposta é `201` com `Location: /contas/me`. Use **Authorize** com o CPF e a senha cadastrados e consulte `GET /contas/me` ou `GET /contas/me/extrato`.
 
-Em `GET /contas/me/extrato`, o parâmetro opcional `limite` aceita inteiros de 1 a 100. A API seleciona no banco os lançamentos mais recentes por data e hora, com desempate pelo identificador, e os devolve do mais antigo ao mais recente dentro do recorte. Sem o parâmetro, retorna todo o histórico. A Visão Geral usa `?limite=3`.
-
-Os dois endpoints de extrato aceitam paginação opcional. O recorte por `limite` é aplicado apenas no extrato do cliente. Enviar `pagina` ou `tamanho` ativa a paginação. A numeração começa em zero e o tamanho aceita de 1 a 100 lançamentos. Os valores padrão são `pagina=0` e `tamanho=20`. Combinar `limite` com qualquer um desses parâmetros retorna HTTP 400.
-
-Na resposta paginada, `transacoes` vem em ordem decrescente de data e hora, com desempate pelo identificador decrescente. Os campos `pagina`, `tamanho`, `total` e `totalDePaginas` aparecem ao lado dos dados do extrato. Uma página sem lançamentos retorna `transacoes: []` e, se o histórico estiver vazio, `totalDePaginas: 0`. Chamadas antigas sem paginação mantêm a ordem e o JSON originais.
-
-Os extratos do cliente (`GET /contas/me/extrato`) e do administrador (`GET /contas/admin/{cpf}/extrato`) deixaram de retornar `saquesRealizadosNoMes` e `saquesGratuitosRestantes`. O objeto `detalhes` da conta corrente passa a ser vazio. Lançamentos históricos `TAXA_SAQUE` e `TAXA_MANUTENCAO` continuam visíveis no extrato.
+Os extratos aceitam paginação por `pagina` e `tamanho`. No extrato do cliente, `limite` é uma alternativa à paginação. O limite diário de saque reinicia à meia-noite em `America/Sao_Paulo`.
 
 ---
 
@@ -160,21 +128,7 @@ A página inicial é pública. **Entrar** abre o formulário de acesso para clie
 
 ## `SEGURANÇA`
 
-A API utiliza **HTTP Basic** com sessão stateless.
-
-```text
-[✓] Cadastro público apenas para criação de conta
-[✓] CLIENTE acessa somente a própria conta por /contas/me
-[✓] ADMIN acessa listagem, consulta, extrato e exclusão
-[✓] Rotas não mapeadas são negadas por padrão
-[✓] Senhas armazenadas com BCrypt
-[✓] Mensagem idêntica para usuário inexistente e senha incorreta
-[✓] Seed de administrador controlado por variável de ambiente
-[✓] Respostas 401 em JSON, sem popup nativo de autenticação
-[✓] CSRF desativado por ser uma API stateless sem cookies
-```
-
-> **Limitação:** HTTP Basic envia credenciais em todas as requisições. Em produção, a aplicação deve ser exposta exclusivamente por HTTPS.
+A API utiliza **HTTP Basic** sem sessão e armazena senhas com BCrypt. Clientes acessam a própria conta pelas rotas `/me`. A gestão de contas exige o papel `ADMIN`. Use HTTPS no ambiente publicado.
 
 ### Limites de tentativas
 
@@ -184,11 +138,9 @@ A API utiliza **HTTP Basic** com sessão stateless.
 | Cadastro por `POST /contas` | 5 requisições por origem, inclusive com corpo inválido | 1 minuto |
 | Confirmação de movimentação | 5 confirmações incorretas por cliente, somadas entre saque e transferência | 5 minutos |
 
-A janela fixa começa no primeiro evento contabilizado. Autenticações válidas e confirmações corretas não consomem cota nem zeram falhas anteriores. A partir do limite, as requisições cobertas recebem `429 Too Many Requests` com `Retry-After` em segundos. Uma tentativa bloqueada não prolonga a janela. Antes do bloqueio, senha Basic incorreta e usuário inexistente recebem o mesmo `401`.
+Ao atingir uma cota, a API retorna `429 Too Many Requests` com `Retry-After` em segundos. As contagens ficam em memória por instância.
 
-A origem é o endereço remoto da conexão. Por padrão, a API ignora `Forwarded` e `X-Forwarded-For`. Atrás de um proxy nessa configuração, os usuários compartilham a cota do endereço do proxy.
-
-As cotas ficam em memória na instância, com até 10.000 chaves por cota e remoção de entradas expiradas ao consultar ou atualizar a cota. Se ela atingir a capacidade, novas chaves aguardam a próxima expiração. Reiniciar a aplicação limpa as contagens. Réplicas têm contagens independentes. Uma implantação com várias instâncias precisa de um limitador compartilhado para impor a mesma cota em todas elas.
+O modo de cotas por IP do Render está desativado. A origem é o endereço da conexão. Visitantes que chegam pelo mesmo proxy podem compartilhar a cota por origem. Consulte a [configuração do ingresso no Render](docs/deploy.md#origem-das-cotas-no-render).
 
 ---
 
@@ -203,152 +155,45 @@ As cotas ficam em memória na instância, com até 10.000 chaves por cota e remo
 
 ### 2. Configurar os segredos locais
 
-Na raiz do projeto, configure as variáveis no terminal conforme a tabela. Execute os comandos do Compose e do Maven no mesmo terminal para reaproveitar o ambiente. Os exemplos são fictícios.
-
-| Variável | Uso | Exemplo fictício |
-|---|---|---|
-| `POSTGRES_PASSWORD` | Senha do PostgreSQL usada pelo Compose, pela API e pelo IntelliJ | `<senha-local-postgresql>` |
-| `POSTGRES_USER` | Usuário local do PostgreSQL, com padrão `banco` | `banco` |
-| `GRAFANA_PASSWORD` | Senha inicial do administrador do Grafana | `<senha-local-grafana>` |
-| `ADMIN_PASSWORD` | Senha inicial do usuário `admin` do Sistema Banco, com pelo menos 8 caracteres e até 72 bytes em UTF-8 | `<senha-local-admin-banco>` |
-| `PROMETHEUS_PASSWORD_FILE` | Caminho de um arquivo fora do repositório, com a senha exclusiva do usuário `prometheus` (até 72 bytes em UTF-8) | `C:/Users/SeuUsuario/.sistema-banco/prometheus-password.txt` |
-
-No PowerShell, configure o caminho e grave a senha em uma única linha, em UTF-8 sem BOM. Os comandos solicitam as senhas sem incluí-las no histórico do shell.
-
-```powershell
-function Ler-SegredoLocal($mensagem) {
-    $valor = Read-Host $mensagem -AsSecureString
-    [System.Net.NetworkCredential]::new('', $valor).Password
-}
-
-$env:POSTGRES_PASSWORD = Ler-SegredoLocal 'Senha do PostgreSQL'
-$env:GRAFANA_PASSWORD = Ler-SegredoLocal 'Senha inicial do Grafana'
-$env:ADMIN_PASSWORD = Ler-SegredoLocal 'Senha inicial do administrador do Sistema Banco'
-$pastaSegredos = Join-Path $env:USERPROFILE '.sistema-banco'
-New-Item -ItemType Directory -Force -Path $pastaSegredos | Out-Null
-$env:PROMETHEUS_PASSWORD_FILE = Join-Path $pastaSegredos 'prometheus-password.txt'
-[System.IO.File]::WriteAllText($env:PROMETHEUS_PASSWORD_FILE, (Ler-SegredoLocal 'Senha exclusiva do Prometheus'))
-```
-
-O exemplo de gravação serve para a criação inicial ou a rotação do arquivo. Restrinja o acesso ao arquivo ao usuário local e ao Docker Desktop. A aplicação lê o segredo na inicialização e mantém o hash em memória. O Compose monta o mesmo arquivo somente no contêiner do Prometheus. Depois de uma rotação, reinicie a aplicação e recrie o contêiner de coleta para aplicar o novo arquivo.
-
-A senha literal de coleta que constava no histórico de `prometheus.yml` pertencia ao usuário `admin`. Rotacione a senha do administrador do Sistema Banco em todo ambiente que tenha usado essa credencial. Se os antigos valores padrão do MySQL ou Grafana foram usados, rotacione essas senhas também. Senhas já gravadas no banco ou em volumes existentes exigem rotação no respectivo serviço. As variáveis de inicialização valem para a criação inicial.
+Defina `POSTGRES_PASSWORD`, `GRAFANA_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` no terminal conforme a [configuração local](docs/observabilidade.md#configuração-local). Para criar um administrador, defina também `ADMIN_PASSWORD`.
 
 ### 3. Subir o PostgreSQL
 
-Com o Docker em execução, valide o Compose e aguarde o banco ficar saudável.
-
-```powershell
-docker compose config --quiet
-docker compose config --services
+```bash
 docker compose up -d --wait postgres
 ```
 
-No IntelliJ, abra **Database → + → Data Source → PostgreSQL**. Preencha o host com `127.0.0.1`, a porta com `5432` e o banco com `banco_db`. Use o valor de `POSTGRES_USER` (padrão `banco`) e a senha de `POSTGRES_PASSWORD`. Baixe o driver se a IDE solicitar e clique em **Test Connection**.
-
-Na configuração de execução da API em **Run → Edit Configurations → Environment variables**, forneça `POSTGRES_PASSWORD` e, se usar um usuário personalizado, `POSTGRES_USER`. Configure também `ADMIN_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` se usar esses recursos. O JDBC padrão é `jdbc:postgresql://127.0.0.1:5432/banco_db`. Remova um `DB_URL` legado que aponte para o MySQL ou atualize-o para essa URL.
-
-O serviço `postgres` usa PostgreSQL 18.3 e persiste os dados no volume `postgres_data`. O arquivo `schema.sql` fica como referência do esquema legado do MySQL. O Flyway aplica a V1 para criar o esquema PostgreSQL.
-
-O Compose lista `postgres`, `prometheus` e `grafana`. Mantenha `GRAFANA_PASSWORD` e `PROMETHEUS_PASSWORD_FILE` definidos mesmo ao iniciar só o PostgreSQL, pois o Compose resolve as variáveis do arquivo inteiro.
-
-Para usar a observabilidade, suba os serviços `prometheus` e `grafana` com `docker compose up -d prometheus grafana`. O Grafana atende em `127.0.0.1:3000` e alcança o Prometheus pela URL interna `http://prometheus:9090`.
-
 ### 4. Executar a aplicação
-
-O Spring usa `127.0.0.1:5432/banco_db` por padrão. Use as mesmas credenciais do serviço PostgreSQL. Em um volume existente, informe as credenciais já cadastradas no banco.
 
 ```bash
 mvn spring-boot:run
 ```
 
-Na primeira execução contra um banco PostgreSQL vazio, o Flyway aplica `src/main/resources/db/migration/V1__criar_esquema_bancario.sql` e registra a versão em `flyway_schema_history`. O Hibernate valida o esquema com `ddl-auto: validate`. Ao reiniciar com o mesmo volume, o Flyway consulta o histórico e aplica apenas versões pendentes. Para um PostgreSQL existente com tabelas criadas manualmente, compare o esquema com a V1 antes de registrar qualquer baseline.
-
-A interface e a API estarão disponíveis em:
-
-```text
-http://localhost:8080
-```
+O Flyway aplica as migrações ao iniciar. Abra a [interface local](http://localhost:8080/).
 
 ### 5. Executar com Swagger e saldo simulado
-
-A configuração `banco.saldo-simulado.habilitado` é `false` por padrão em `application.yml`. Nesse modo, `POST /contas` aceita `saldoInicial: 0` e recusa saldo inicial positivo antes de consultar o ViaCEP ou salvar a conta e a credencial. `POST /contas/me/depositos` recusa o depósito antes de alterar o saldo ou o extrato. As duas recusas retornam `422` em `application/problem+json`, com `codigo: SALDO_SIMULADO_DESABILITADO` e uma mensagem específica para a operação.
-
-O perfil local `dev` habilita o Swagger, o OpenAPI e o saldo simulado em `application-dev.yml`. Use este perfil para testar cadastro com saldo inicial positivo e depósitos manuais. Saques, transferências e extratos funcionam nos dois modos.
 
 ```bash
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-Acesse:
-
-```text
-http://localhost:8080/swagger-ui.html
-http://localhost:8080/v3/api-docs
-```
-
-A interface Swagger e o documento OpenAPI ficam indisponíveis no perfil padrão. Em `dev`, use **Authorize** no Swagger UI com o CPF e a senha de uma conta de demonstração. Em **Contas**, abra `GET /contas/me`, clique em **Try it out** e depois em **Execute**. O cadastro em `POST /contas` é público. As operações de cliente e administrador mantêm seus requisitos de HTTP Basic e papel.
-
-<details>
-<summary><strong>💡 Exemplos práticos de requisição (cURL)</strong></summary>
-
-<br>
-
-#### 1. Criar conta
-
-```bash
-curl -X POST http://localhost:8080/contas \
-  -H "Content-Type: application/json" \
-  -d '{
-    "titular": "Marina Exemplo",
-    "cpf": "12345678909",
-    "email": "marina@example.com",
-    "cep": "01001000",
-    "tipo": "CORRENTE",
-    "saldoInicial": 0,
-    "senha": "<senha escolhida no cadastro>"
-  }'
-```
-
-#### 2. Consultar a própria conta
-
-```bash
-curl -u 12345678909 \
-  http://localhost:8080/contas/me
-```
-
-#### 3. Realizar depósito simulado com o perfil local `dev`
-
-```bash
-curl -X POST http://localhost:8080/contas/me/depositos \
-  -u 12345678909 \
-  -H "Content-Type: application/json" \
-  -d '{"valor": 250.00}'
-```
-
-#### 4. Confirmar saque ou transferência
-
-Na interface, revise o valor e, na transferência, o CPF de destino. Digite a senha atual do Sistema Banco para confirmar a operação.
-
-Na API, envie as credenciais HTTP Basic e um corpo JSON com estes campos obrigatórios:
-
-| Rota | Campos |
-| --- | --- |
-| `POST /contas/me/saques` | `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
-| `POST /transferencias` | `cpfDestino` (texto), `valor` (número positivo) e `senha` (senha atual, texto de até 64 caracteres) |
-
-Cadastro e confirmação aceitam senhas com até 64 caracteres e até 72 bytes em UTF-8. Caracteres multibyte ocupam mais de um byte. A API retorna `400` se a senha de confirmação estiver ausente, em branco ou acima do limite. O cadastro também retorna `400` para senha acima do limite. Falhas de autenticação HTTP Basic retornam `401`. Uma confirmação incorreta retorna `422` em `application/problem+json`, com `codigo: SENHA_CONFIRMACAO_INVALIDA`. O usuário pode corrigir a senha na interface sem entrar novamente.
-
-#### 5. Listar contas como administrador
-
-```bash
-curl -u admin \
-  http://localhost:8080/contas
-```
-
-</details>
+Abra o [Swagger UI local](http://localhost:8080/swagger-ui.html). O perfil `dev` habilita saldo inicial positivo e depósitos simulados.
 
 ---
+
+## `BUILD DA API PARA DEPLOY`
+
+O perfil Maven `api` gera o JAR de deploy com as migrações Flyway. A imagem Docker ativa `deploy` por padrão. Use `deploy,demo` para publicar o Swagger.
+
+```bash
+mvn -B -Papi -DskipTests package
+```
+
+O GitHub Actions já executa o CI. O CD será configurado no Render após o merge na `main`. Consulte o [guia de deploy](docs/deploy.md) para construir e validar a imagem e configurar a publicação.
+
+## `POSTGRESQL NO SUPABASE FREE`
+
+O PostgreSQL da demonstração usa Supabase e Flyway. Consulte a [configuração do Supabase e do TLS](docs/deploy.md#postgresql-no-supabase) para preparar o esquema, configurar a conexão JDBC e instalar a CA no Render.
 
 ## `TESTES AUTOMATIZADOS`
 
@@ -356,135 +201,31 @@ O projeto inclui testes unitários, testes de repositório, testes de segurança
 
 ```powershell
 mvn -B test
-mvn -B "-Dtest=PostgresqlIntegracaoIT" test
+mvn -B "-Duser.timezone=UTC" "-Dtest=PostgresqlIntegracaoIT" test
 node --test "src/test/js/*.test.mjs"
 ```
 
-A suíte Java padrão inclui testes unitários e testes Spring com H2 em memória, `create-drop` e Flyway desativado. A suíte PostgreSQL exige Docker e usa Testcontainers. Os testes JavaScript rodam com o executor nativo do Node.js.
-
-O [GitHub Actions](.github/workflows/ci.yml) executa as três suítes em jobs Linux independentes em pull requests com destino à `main` e em pushes para a `main`. Os jobs Java usam Java 25, com cache Maven na suíte padrão. O job PostgreSQL usa o Docker do runner, e o job JavaScript usa Node.js 24 LTS. O CI dispensa `.env` e credenciais locais.
-
-Cenários cobertos:
-
-```text
-[✓] Regras de depósito, saque, transferência e taxas
-[✓] Criação de contas por tipo
-[✓] Persistência e consulta com JPA
-[✓] Rollback em falhas de transação
-[✓] Conflito de concorrência com lock otimista
-[✓] Autenticação HTTP Basic
-[✓] Autorização por CLIENTE e ADMIN
-[✓] Proteção contra acesso à conta de outro usuário
-[✓] Cadastro público e criação de credencial
-[✓] Tratamento global de erros
-[✓] Integração com ViaCEP
-```
-
-### Integração com PostgreSQL descartável
-
-O Testcontainers inicia PostgreSQL 18.3 em uma porta aleatória e remove o contêiner no fim. A suíte usa credenciais e dados fictícios, aplica a V1 com Flyway e inicializa o Hibernate com `ddl-auto: validate`. O comando opera no banco descartável e usa a própria conexão de teste, inclusive para o Flyway.
-
-Os testes conferem transferências com centavos e rollback após overflow no destino, saques concorrentes e nova tentativa após releitura, remoção da credencial por `CASCADE`, proteção do histórico pela chave estrangeira e desempate entre páginas do extrato e da carteira.
-
-A medição do extrato carrega 500 contas com 200 lançamentos por conta, totalizando 100.000 linhas em `transacoes`. Após `ANALYZE transacoes`, executa `EXPLAIN (ANALYZE, BUFFERS)` para um CPF, com ordenação por data e ID decrescentes, deslocamento de 20 e tamanho de página 20. O plano completo aparece na saída do teste e no relatório do Surefire.
-
-Na execução de referência com PostgreSQL 18.3 local, o plano escolheu `Index Scan Backward using idx_transacoes_cpf_data_id`, sem etapa de ordenação. A leitura percorreu 40 linhas para devolver 20, registrou 43 acertos em buffers compartilhados e teve tempo de execução de 0,107 ms. Esses números descrevem a amostra fictícia e a execução local.
+A suíte PostgreSQL usa Testcontainers e requer Docker. A suíte JavaScript usa Node.js 24. O [workflow de CI](.github/workflows/ci.yml) roda as três suítes em pull requests para a `main` e em pushes nessa branch.
 
 ---
 
 ## `ESTRUTURA DO PROJETO`
 
-A estrutura segue os princípios de **Domain-Driven Design**, **Clean Architecture** e **Ports & Adapters**:
-
 ```text
 src/main/java/br/com/sistemabanco/
-├── application/              # Casos de uso e orquestração do negócio
-│   ├── ContaService.java
-│   └── RegistroDeConta.java
-│
-├── domain/                   # Núcleo do negócio, sem dependência de framework
-│   ├── exception/            # Exceções de negócio
-│   ├── factory/              # Criação de contas
-│   ├── model/                # ContaBancaria, Transacao, Endereco e tipos
-│   ├── repository/           # Portas: ContaDAO e CredencialDAO
-│   ├── service/              # Contrato do serviço de CEP
-│   └── validation/           # Validação de CPF
-│
-├── infrastructure/           # Detalhes técnicos e adaptadores externos
-│   ├── client/               # Integração com ViaCEP
-│   ├── config/               # Configurações de cliente e propriedades
-│   ├── openapi/              # Configuração do Swagger/OpenAPI
-│   ├── persistence/          # JPA, entidades, mappers e repositórios
-│   └── security/             # Usuários, papéis, BCrypt e Spring Security
-│
-└── presentation/             # Camada de entrada HTTP
-    ├── controller/           # Controllers REST
-    ├── handler/              # Tratamento global de erros
-    ├── mapper/               # Conversão domínio -> DTO
-    ├── request/              # DTOs de entrada
-    ├── response/             # DTOs de saída
-    └── validation/           # Validações de payload
+├── application/       # Casos de uso
+├── domain/            # Contas, transações e regras de negócio
+├── infrastructure/    # Persistência, segurança, ViaCEP e OpenAPI
+└── presentation/      # Controllers e DTOs
 ```
 
-<details>
-<summary><strong>Visualizar árvore completa de arquivos</strong></summary>
-
-```text
-sistema-de-banco/
-├── src/
-│   ├── main/
-│   │   ├── java/br/com/sistemabanco/
-│   │   │   ├── application/
-│   │   │   ├── domain/
-│   │   │   ├── infrastructure/
-│   │   │   └── presentation/
-│   │   └── resources/
-│   │       ├── static/
-│   │       │   ├── index.html
-│   │       │   ├── style.css
-│   │       │   └── js/
-│   │       ├── application.yml
-│   │       └── application-dev.yml
-│   └── test/
-│       └── java/br/com/sistemabanco/
-│           ├── application/
-│           ├── domain/
-│           ├── infrastructure/
-│           ├── integration/
-│           └── presentation/
-├── docker-compose.yml
-├── prometheus.yml
-├── pom.xml
-├── schema.sql                  # Esquema legado do MySQL
-└── README.md
-```
-
-</details>
+As migrações e a interface ficam em `src/main/resources`. Os testes Java e JavaScript ficam em `src/test`.
 
 ---
 
 ## `OBSERVABILIDADE`
 
-A coleta local lê `GET /actuator/prometheus` em `host.docker.internal:8080` com o usuário `prometheus` e a senha montada em `/run/secrets/prometheus_password`. Entre as rotas protegidas, o papel `COLETA_METRICAS` dá acesso apenas a esse GET. O administrador mantém acesso aos endpoints do Actuator e às rotas de gestão. O health público retorna apenas o estado do serviço.
-
-Para conferir a coleta após iniciar a API, consulte os alvos de dentro do contêiner. Após um intervalo de coleta, o alvo `sistema-de-banco` deve aparecer com `health: up`.
-
-```powershell
-docker compose exec -T prometheus wget -qO- http://127.0.0.1:9090/api/v1/targets
-```
-
-| Serviço | Endereço |
-|---|---|
-| Interface web e API | `http://localhost:8080` |
-| Swagger UI (perfil `dev`) | `http://localhost:8080/swagger-ui.html` |
-| Prometheus (rede interna do Compose) | `http://prometheus:9090` |
-| Grafana (Windows) | `http://127.0.0.1:3000` |
-
-### Verificações de deploy
-
-- Confirme que a API e a coleta usam HTTPS com certificados válidos no ambiente publicado. A configuração HTTP do Prometheus deste repositório é para o fluxo local.
-- Confirme que o perfil `dev` está desativado, que o health público só expõe `status` e que a credencial de coleta recebe `403` nos endpoints protegidos de administração.
-- Confirme qual endereço o backend recebe atrás do proxy. Com `server.forward-headers-strategy: none`, a cota por origem usa o endereço da conexão e pode agrupar usuários no endereço do proxy. Se o deploy precisar do IP do cliente, restrinja o acesso direto ao backend e configure o encaminhamento apenas a partir de proxies confiáveis. Teste origens distintas e cabeçalhos enviados pelo próprio cliente.
+O Actuator fornece o health público. No ambiente local, o Prometheus coleta métricas com o papel `COLETA_METRICAS`, e o Grafana consulta o Prometheus. Veja o [guia de observabilidade](docs/observabilidade.md) para configurar a coleta e verificar o deploy.
 
 ---
 

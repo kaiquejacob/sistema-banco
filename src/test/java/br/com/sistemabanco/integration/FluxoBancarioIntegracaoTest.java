@@ -95,10 +95,14 @@ class FluxoBancarioIntegracaoTest {
     }
 
     @Test
-    void swaggerEDocumentacaoSaoPublicosNoPerfilDev() throws Exception {
+    void perfilDevPreservaAPaginaInicialEADocumentacaoPublica() throws Exception {
+        mvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("index.html"));
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.openapi").isString());
+                .andExpect(jsonPath("$.openapi").isString())
+                .andExpect(jsonPath("$.servers[0].url").value("http://localhost"));
         mvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk());
     }

@@ -1,12 +1,15 @@
 package br.com.sistemabanco.domain.model;
 
+import br.com.sistemabanco.domain.util.HorarioBancario;
 import br.com.sistemabanco.domain.util.Validador;
 import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.EmailInvalidoException;
 import br.com.sistemabanco.domain.exception.SaldoInsuficienteException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -20,14 +23,20 @@ public class ContaBancaria {
     private LocalDate dataAbertura;
     private final List<Transacao> historico = new ArrayList<>();
     private Endereco endereco;
+    private final Clock relogio;
     private BigDecimal valorSaquesHoje = BigDecimal.ZERO;
-    private LocalDate dataControleSaques = LocalDate.now();
+    private LocalDate dataControleSaques;
 
     public ContaBancaria(String cpf, String titular, BigDecimal saldo, TipoConta tipoConta, String email, Endereco endereco) {
-        this(titular, saldo, tipoConta, cpf, email, LocalDate.now(), endereco);
+        this(titular, saldo, tipoConta, cpf, email, null, endereco);
     }
 
     public ContaBancaria(String titular, BigDecimal saldo, TipoConta tipoConta, String cpf, String email, LocalDate dataAbertura, Endereco endereco) throws CpfInvalidoException, EmailInvalidoException {
+        this(titular, saldo, tipoConta, cpf, email, dataAbertura, endereco, Clock.systemUTC());
+    }
+
+    protected ContaBancaria(String titular, BigDecimal saldo, TipoConta tipoConta, String cpf, String email,
+                            LocalDate dataAbertura, Endereco endereco, Clock relogio) {
         if (!Validador.validarCpf(cpf)) {
             throw new CpfInvalidoException("CPF inválido: " + cpf);
         }
@@ -49,7 +58,8 @@ public class ContaBancaria {
         this.tipoConta = tipoConta;
         this.cpf = Validador.normalizarCpf(cpf);
         this.email = email;
-        this.dataAbertura = (dataAbertura != null) ? dataAbertura : LocalDate.now();
+        this.relogio = relogio;
+        this.dataAbertura = (dataAbertura != null) ? dataAbertura : agora().toLocalDate();
         this.endereco = endereco;
 
     }
@@ -66,7 +76,7 @@ public class ContaBancaria {
             throw new IllegalArgumentException("Tipo de transação não pode ser nulo.");
         }
         this.saldo = this.saldo.add(valor);
-        this.historico.add(new Transacao(tipo, valor));
+        this.historico.add(new Transacao(tipo, valor, agora()));
     }
 
 
@@ -85,14 +95,14 @@ public class ContaBancaria {
         validarValor(valor, "transferência");
         verificarSaldo(valor);
         saldo = saldo.subtract(valor);
-        historico.add(new Transacao(TipoTransacao.TRANSFERENCIA_ENVIADA, valor));
+        historico.add(new Transacao(TipoTransacao.TRANSFERENCIA_ENVIADA, valor, agora()));
     }
 
     public void debitarTarifa(BigDecimal valor, TipoTransacao tipo) {
         validarValor(valor, "tarifa");
         verificarSaldo(valor);
         saldo = saldo.subtract(valor);
-        historico.add(new Transacao(tipo, valor));
+        historico.add(new Transacao(tipo, valor, agora()));
     }
 
     protected void debitar(BigDecimal valor, TipoTransacao tipo) throws SaldoInsuficienteException {
@@ -101,9 +111,10 @@ public class ContaBancaria {
             throw new IllegalArgumentException("Tipo de transação não pode ser nulo.");
         }
         verificarSaldo(valor);
-        registrarSaque(valor);
+        LocalDateTime momento = agora();
+        registrarSaque(valor, momento.toLocalDate());
         this.saldo = this.saldo.subtract(valor);
-        this.historico.add(new Transacao(tipo, valor));
+        this.historico.add(new Transacao(tipo, valor, momento));
     }
 
     private void verificarSaldo(BigDecimal valor) {
@@ -112,16 +123,23 @@ public class ContaBancaria {
         }
     }
 
-    private void renovarControleDiarioSeNecessario() {
-        LocalDate hoje = LocalDate.now();
+    private LocalDateTime agora() {
+        return HorarioBancario.agora(relogio);
+    }
+
+    private void renovarControleDiarioSeNecessario(LocalDate hoje) {
         if (!hoje.equals(dataControleSaques)) {
-            valorSaquesHoje = BigDecimal.ZERO;
+            valorSaquesHoje = historico.stream()
+                    .filter(transacao -> transacao.getTipo() == TipoTransacao.SAQUE
+                            && transacao.getDataHora().toLocalDate().equals(hoje))
+                    .map(Transacao::getValor)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             dataControleSaques = hoje;
         }
     }
 
-    private void registrarSaque(BigDecimal valor) {
-        renovarControleDiarioSeNecessario();
+    private void registrarSaque(BigDecimal valor, LocalDate dataDoSaque) {
+        renovarControleDiarioSeNecessario(dataDoSaque);
         BigDecimal limite = tipoConta.obterLimiteSaqueDiario();
 
         if (valorSaquesHoje.add(valor).compareTo(limite) > 0) {
@@ -184,7 +202,7 @@ public class ContaBancaria {
 
     public void registrarAbertura() {
         if (historico.isEmpty() && saldo.signum() > 0) {
-            historico.add(new Transacao(TipoTransacao.ABERTURA_CONTA, saldo));
+            historico.add(new Transacao(TipoTransacao.ABERTURA_CONTA, saldo, agora()));
         }
     }
 
@@ -194,20 +212,19 @@ public class ContaBancaria {
         }
         this.historico.add(transacao);
 
-        if (transacao.getTipo() == TipoTransacao.SAQUE
-                && transacao.getDataHora().toLocalDate().equals(LocalDate.now())) {
-            renovarControleDiarioSeNecessario();
-            this.valorSaquesHoje = this.valorSaquesHoje.add(transacao.getValor());
+        if (transacao.getTipo() == TipoTransacao.SAQUE) {
+            dataControleSaques = null;
         }
     }
 
 
     public void limparHistorico() {
+        renovarControleDiarioSeNecessario(agora().toLocalDate());
         this.historico.clear();
     }
 
     public BigDecimal getValorSaquesHoje() {
-        renovarControleDiarioSeNecessario();
+        renovarControleDiarioSeNecessario(agora().toLocalDate());
         return valorSaquesHoje;
     }
 }

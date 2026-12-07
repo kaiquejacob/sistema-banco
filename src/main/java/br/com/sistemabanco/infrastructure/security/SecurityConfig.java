@@ -39,14 +39,15 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filtrosDeSeguranca(
-            HttpSecurity http, UsuarioDetailsService usuarios, PasswordEncoder encoder, ProtecaoTentativas protecao
+            HttpSecurity http, UsuarioDetailsService usuarios, PasswordEncoder encoder, ProtecaoTentativas protecao,
+            OrigemRequisicao origem
     ) throws Exception {
-        BasicAuthenticationFilter autenticacao = autenticacaoBasic(usuarios, encoder, protecao);
+        BasicAuthenticationFilter autenticacao = autenticacaoBasic(usuarios, encoder, protecao, origem);
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterAt(autenticacao, BasicAuthenticationFilter.class)
-                .addFilterBefore(new LimiteCadastroFilter(protecao), BasicAuthenticationFilter.class)
+                .addFilterBefore(new LimiteCadastroFilter(protecao, origem), BasicAuthenticationFilter.class)
                 .exceptionHandling(excecoes -> excecoes
                         .authenticationEntryPoint(entryPoint))
                 .authorizeHttpRequests(regras -> regras
@@ -73,7 +74,7 @@ public class SecurityConfig {
     }
 
     private BasicAuthenticationFilter autenticacaoBasic(
-            UsuarioDetailsService usuarios, PasswordEncoder encoder, ProtecaoTentativas protecao
+            UsuarioDetailsService usuarios, PasswordEncoder encoder, ProtecaoTentativas protecao, OrigemRequisicao origem
     ) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(usuarios);
         provider.setPasswordEncoder(encoder);
@@ -90,11 +91,15 @@ public class SecurityConfig {
         }, entryPoint);
 
         BasicAuthenticationConverter converter = new BasicAuthenticationConverter();
+        converter.setAuthenticationDetailsSource(request -> {
+            var sessao = request.getSession(false);
+            return new WebAuthenticationDetails(origem.resolver(request), sessao == null ? null : sessao.getId());
+        });
         filtro.setAuthenticationConverter(request -> {
             try {
                 return converter.convert(request);
             } catch (BadCredentialsException erro) {
-                return protecao.autenticar(request.getRemoteAddr(), null, () -> { throw erro; });
+                return protecao.autenticar(origem.resolver(request), null, () -> { throw erro; });
             }
         });
         return filtro;

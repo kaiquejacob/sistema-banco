@@ -21,8 +21,10 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.junit.jupiter.Container;
@@ -31,8 +33,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -46,10 +51,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -90,6 +97,9 @@ class PostgresqlIntegracaoIT {
     @MockitoSpyBean
     private ContaDAO contaDAO;
 
+    @MockitoBean(name = "relogioBancario")
+    private Clock relogioBancario;
+
     @Autowired
     private CredencialDAO credencialDAO;
 
@@ -103,6 +113,7 @@ class PostgresqlIntegracaoIT {
 
     @BeforeEach
     void prepararCenario() {
+        when(relogioBancario.instant()).thenAnswer(invocacao -> Instant.now());
         jdbc.update("DELETE FROM transacoes");
         jdbc.update("DELETE FROM contas");
         mvc = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity()).build();
@@ -115,15 +126,51 @@ class PostgresqlIntegracaoIT {
     }
 
     @Test
+    void limiteViraAMeiaNoiteDeSaoPauloAposRelerContaComJvmUtc() {
+        TimeZone fusoOriginal = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            var antes = Instant.parse("2026-05-03T02:59:59Z");
+            var depois = antes.plusSeconds(2);
+            var horarioAntes = LocalDateTime.of(2026, 5, 2, 23, 59, 59);
+            var horarioDepois = LocalDateTime.of(2026, 5, 3, 0, 0, 1);
+            var limite = new BigDecimal("2000.00");
+            var centavo = new BigDecimal("0.01");
+
+            when(relogioBancario.instant()).thenReturn(antes);
+            criarConta(CPF_A, "5000.00");
+            contaService.sacar(CPF_A, limite);
+            var antesDaVirada = contaService.buscarConta(CPF_A);
+            assertEquals(limite, antesDaVirada.getValorSaquesHoje());
+            assertEquals(horarioAntes, antesDaVirada.getHistorico().getLast().getDataHora());
+            assertThrows(SaldoInsuficienteException.class, () -> contaService.sacar(CPF_A, centavo));
+
+            when(relogioBancario.instant()).thenReturn(depois);
+            assertEquals(0, contaService.buscarConta(CPF_A).getValorSaquesHoje().signum());
+            contaService.sacar(CPF_A, limite);
+            var depoisDaVirada = contaService.buscarConta(CPF_A);
+            assertEquals(limite, depoisDaVirada.getValorSaquesHoje());
+            assertEquals(new BigDecimal("1000.00"), depoisDaVirada.getSaldo());
+            assertEquals(List.of(horarioAntes, horarioDepois),
+                    depoisDaVirada.getHistorico().stream().map(Transacao::getDataHora).toList());
+            assertThrows(SaldoInsuficienteException.class, () -> contaService.sacar(CPF_A, centavo));
+        } finally {
+            TimeZone.setDefault(fusoOriginal);
+        }
+    }
+
+    @Test
     void transferenciaComCentavosPersisteSaldosELancamentos() {
         criarConta(CPF_A, "100.01");
         criarConta(CPF_B, "30.02");
         BigDecimal valor = new BigDecimal("12.34");
 
-        contaService.transferir(CPF_A, CPF_B, valor);
+        var resumo = contaService.transferir(CPF_A, CPF_B, valor);
 
         var origem = contaService.buscarConta(CPF_A);
         var destino = contaService.buscarConta(CPF_B);
+        assertEquals(CPF_A, resumo.cpf());
+        assertEquals(new BigDecimal("87.67"), resumo.saldo());
         assertEquals(new BigDecimal("87.67"), origem.getSaldo());
         assertEquals(new BigDecimal("42.36"), destino.getSaldo());
         assertLancamento(origem.getHistorico(), TipoTransacao.TRANSFERENCIA_ENVIADA, valor);
@@ -131,9 +178,10 @@ class PostgresqlIntegracaoIT {
     }
 
     @Test
-    void estouroDePrecisaoReverteTransferenciaNasDuasContas() {
+    void estouroDePrecisaoReverteTransferenciaNasDuasContas() throws Exception {
         var origem = criarConta(CPF_A, "100.00");
         var destino = criarConta(CPF_B, "9999999999999.99");
+        credencialDAO.criarCliente(CPF_A, SENHA_CLIENTE);
         var momento = LocalDateTime.of(2026, 1, 2, 3, 4, 5, 123456000);
         contaDAO.movimentarComTransacao(origem,
                 List.of(new Transacao(TipoTransacao.ABERTURA_CONTA, origem.getSaldo(), momento)));
@@ -142,8 +190,16 @@ class PostgresqlIntegracaoIT {
         ExtratoResponse origemAntes = extrato(CPF_A);
         ExtratoResponse destinoAntes = extrato(CPF_B);
 
-        var falha = assertThrows(DataIntegrityViolationException.class,
-                () -> contaService.transferir(CPF_A, CPF_B, new BigDecimal("0.01")));
+        var resposta = mvc.perform(post("/transferencias")
+                        .with(httpBasic(CPF_A, SENHA_CLIENTE))
+                        .contentType("application/json")
+                        .content("""
+                                {"cpfDestino":"%s","valor":0.01,"senha":"%s"}
+                                """.formatted(CPF_B, SENHA_CLIENTE)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andReturn();
+        var falha = assertInstanceOf(DataIntegrityViolationException.class, resposta.getResolvedException());
 
         assertEquals("22003", assertInstanceOf(SQLException.class, falha.getMostSpecificCause()).getSQLState());
         assertEquals(origemAntes, extrato(CPF_A));
@@ -153,6 +209,7 @@ class PostgresqlIntegracaoIT {
     @Test
     void doisSaquesConcorrentesPersistemUmSoERespeitamLimiteNaNovaTentativa() throws Exception {
         criarConta(CPF_A, "5000.00");
+        credencialDAO.criarCliente(CPF_A, SENHA_CLIENTE);
         BigDecimal valor = new BigDecimal("1200.00");
         CountDownLatch saquesValidados = new CountDownLatch(2);
         doAnswer(invocacao -> {
@@ -166,11 +223,15 @@ class PostgresqlIntegracaoIT {
                     executor.submit(() -> tentarSaque(valor)));
             int sucessos = 0;
             for (var tarefa : tarefas) {
-                RuntimeException falha = tarefa.get(15, TimeUnit.SECONDS);
-                if (falha == null) {
+                var resposta = tarefa.get(15, TimeUnit.SECONDS);
+                if (resposta.getResolvedException() == null) {
+                    status().isOk().match(resposta);
+                    jsonPath("$.saldo").value(3800.00).match(resposta);
                     sucessos++;
                 } else {
-                    assertInstanceOf(ConflitoConcorrenciaException.class, falha);
+                    status().isConflict().match(resposta);
+                    jsonPath("$.status").value(409).match(resposta);
+                    assertInstanceOf(ConflitoConcorrenciaException.class, resposta.getResolvedException());
                 }
             }
             assertEquals(1, sucessos);
@@ -298,13 +359,14 @@ class PostgresqlIntegracaoIT {
         return ExtratoMapper.de(contaService.buscarConta(cpf));
     }
 
-    private RuntimeException tentarSaque(BigDecimal valor) {
-        try {
-            contaService.sacar(CPF_A, valor);
-            return null;
-        } catch (RuntimeException falha) {
-            return falha;
-        }
+    private MvcResult tentarSaque(BigDecimal valor) throws Exception {
+        return mvc.perform(post("/contas/me/saques")
+                        .with(httpBasic(CPF_A, SENHA_CLIENTE))
+                        .contentType("application/json")
+                        .content("""
+                                {"valor":%s,"senha":"%s"}
+                                """.formatted(valor.toPlainString(), SENHA_CLIENTE)))
+                .andReturn();
     }
 
     private boolean existe(String consulta, String cpf) {
