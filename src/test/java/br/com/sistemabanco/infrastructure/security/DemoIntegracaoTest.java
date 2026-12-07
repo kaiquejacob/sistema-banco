@@ -45,9 +45,13 @@ class DemoIntegracaoTest {
                 .andExpect(redirectedUrl("/swagger-ui.html"));
         mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
-        mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk());
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+        mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.urls").doesNotExist());
+        mvc.perform(get("http://demo.example.com/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.servers.length()").value(1))
+                .andExpect(jsonPath("$.servers[0].url").value("/"))
                 .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"))
+                .andExpect(jsonPath("$.paths['/contas/me'].get").exists())
                 .andExpect(jsonPath("$.paths['/actuator/health'].get.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/actuator/metrics']").doesNotExist());
         mvc.perform(get("/actuator/health")).andExpect(status().isOk())
