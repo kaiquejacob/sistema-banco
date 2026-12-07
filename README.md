@@ -366,6 +366,14 @@ O Dockerfile compila e executa a API com Java 25. O processo usa o UID/GID `1000
 
 A imagem ativa por padrão o perfil Spring `deploy`. Nesse perfil, o único endpoint do Actuator exposto pela web é `/actuator/health`, que retorna somente o estado. Swagger e OpenAPI ficam desativados em `deploy` e `deploy,dev`. Para uma demonstração pública da documentação, ative explicitamente `deploy,demo`. O perfil `dev` sozinho mantém a página inicial e os recursos de demonstração local.
 
+### Origem das cotas no Render
+
+Por padrão, o cadastro e a autenticação HTTP Basic usam o endereço da conexão para as cotas por origem. O modo Render exige o perfil `deploy`, `BANCO_COTAS_RENDER_HABILITADO=true` e `BANCO_COTAS_RENDER_INGRESSO` com os IPs exatos dos proxies que se conectam à aplicação, separados por vírgula.
+
+Antes de preencher a lista, confirme com o Render quais endereços de conexão pertencem exclusivamente ao ingresso público que sobrescreve `CF-Connecting-IP`. O Render documenta essa sobrescrita no ingresso público e permite, conforme o plano, conexões pela rede privada ao mesmo servidor HTTP. Endereços compartilhados com tráfego privado ou direto não servem para identificar o ingresso. [Sobrescrita do cabeçalho no Render](https://render.com/articles/host-pocketbase-on-render) · [Rede privada do Render](https://render.com/docs/private-network)
+
+Os endereços exclusivos do ingresso deste serviço ainda precisam ser confirmados. Até lá, deixe o modo desligado e a lista vazia. Com lista vazia, conexão fora da lista ou cabeçalho ausente, repetido ou inválido, a aplicação usa o endereço da conexão. A validação aceita um único IPv4 ou IPv6 literal, sem DNS.
+
 ### Validar a imagem com um banco vazio
 
 Em um PowerShell novo, execute os comandos abaixo. Use uma rede Docker exclusiva para o teste e uma senha descartável. O único acesso pelo host fica em `127.0.0.1:18080`.

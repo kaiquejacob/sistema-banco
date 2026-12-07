@@ -1,7 +1,7 @@
 banco:
-  diagnostico:
-    origem:
-      health: false
+  cotas:
+    render:
+      habilitado: false
   saldo-simulado:
     habilitado: false
 

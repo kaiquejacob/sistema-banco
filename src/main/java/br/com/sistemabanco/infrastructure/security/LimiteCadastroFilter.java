@@ -13,11 +13,13 @@ import java.io.IOException;
 final class LimiteCadastroFilter extends OncePerRequestFilter {
 
     private final ProtecaoTentativas protecao;
+    private final OrigemRequisicao origem;
     private final PathPatternRequestMatcher cadastro =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/contas");
 
-    LimiteCadastroFilter(ProtecaoTentativas protecao) {
+    LimiteCadastroFilter(ProtecaoTentativas protecao, OrigemRequisicao origem) {
         this.protecao = protecao;
+        this.origem = origem;
     }
 
     @Override
@@ -29,7 +31,7 @@ final class LimiteCadastroFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         try {
-            protecao.limitarCadastro(request.getRemoteAddr());
+            protecao.limitarCadastro(origem.resolver(request));
         } catch (LimiteTentativasExcedidoException erro) {
             RespostaLimiteTentativas.escrever(response, erro);
             return;
