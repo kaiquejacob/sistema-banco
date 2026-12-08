@@ -42,6 +42,8 @@ API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**,
 
 O sistema oferece cadastro de contas corrente, poupança e investimento, consulta de saldo e extrato, saques e transferências. A interface web atende clientes e administradores. O perfil local `dev` também permite depósitos simulados.
 
+**Primeiro acesso à demo:** a API roda no plano gratuito do Render. Após 15 minutos sem tráfego, a instância entra em repouso. A primeira chamada pode exibir a tela de carregamento do Render por cerca de 1 minuto enquanto o serviço inicia. Aguarde o Swagger abrir. [Documentação do Render](https://render.com/docs/free#spinning-down-on-idle)
+
 ---
 
 ## `FLUXO DA APLICAÇÃO`
