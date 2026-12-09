@@ -1,6 +1,8 @@
 banco:
   saldo-simulado:
     habilitado: false
+  deposito-simulado:
+    habilitado: false
 
 server:
   port: ${PORT:8080}

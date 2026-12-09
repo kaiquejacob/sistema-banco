@@ -26,14 +26,16 @@ public class ContaService {
     private final ContaDAO contaDAO;
     private final CepService cepService;
     private final RegistroDeConta registroDeConta;
-    private final boolean saldoSimuladoHabilitado;
+    private final boolean saldoInicialPositivoHabilitado;
+    private final boolean depositoSimuladoHabilitado;
     private final Clock relogioBancario;
 
     public ContaService(
             ContaDAO contaDAO,
             CepService cepService,
             RegistroDeConta registroDeConta,
-            @Value("${banco.saldo-simulado.habilitado:false}") boolean saldoSimuladoHabilitado,
+            @Value("${banco.saldo-simulado.habilitado:false}") boolean saldoInicialPositivoHabilitado,
+            @Value("${banco.deposito-simulado.habilitado:false}") boolean depositoSimuladoHabilitado,
             @Qualifier("relogioBancario") Clock relogioBancario
     ) {
         if (contaDAO == null || cepService == null || registroDeConta == null) {
@@ -42,13 +44,14 @@ public class ContaService {
         this.contaDAO = contaDAO;
         this.cepService = cepService;
         this.registroDeConta = registroDeConta;
-        this.saldoSimuladoHabilitado = saldoSimuladoHabilitado;
+        this.saldoInicialPositivoHabilitado = saldoInicialPositivoHabilitado;
+        this.depositoSimuladoHabilitado = depositoSimuladoHabilitado;
         this.relogioBancario = relogioBancario;
     }
 
     public ContaBancaria criarConta(TipoConta tipo, String titular, BigDecimal saldo, String cpf, String email, String cep, String senha) {
         LimiteSenhaBcrypt.validar(senha);
-        if (!saldoSimuladoHabilitado && saldo != null && saldo.signum() > 0) {
+        if (!saldoInicialPositivoHabilitado && saldo != null && saldo.signum() > 0) {
             throw new SaldoSimuladoDesabilitadoException("Informe saldo inicial zero para cadastrar a conta.");
         }
         String cpfNormalizado = validarCpf(cpf);
@@ -65,7 +68,7 @@ public class ContaService {
 
     @Transactional
     public void depositar(String cpf, BigDecimal valor) {
-        if (!saldoSimuladoHabilitado) {
+        if (!depositoSimuladoHabilitado) {
             throw new SaldoSimuladoDesabilitadoException("Depósitos simulados estão desabilitados neste ambiente.");
         }
         ContaBancaria conta = buscarConta(cpf);

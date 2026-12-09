@@ -148,7 +148,9 @@ public class ContaController {
         return ExtratoMapper.de(conta);
     }
 
-    @Operation(summary = "Realiza um depósito na conta do cliente autenticado quando a simulação está habilitada")
+    @Operation(summary = "Deposita saldo fictício na própria conta",
+            description = "Disponível na demo pública (deploy,demo) e no perfil local dev. "
+                    + "No Swagger, use Authorize e informe o CPF e a senha da sua conta.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Depósito realizado"),
             @ApiResponse(responseCode = "400", description = "Valor inválido",

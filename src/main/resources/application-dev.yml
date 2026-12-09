@@ -6,6 +6,8 @@ spring:
 banco:
   saldo-simulado:
     habilitado: true
+  deposito-simulado:
+    habilitado: true
 
 springdoc:
   api-docs:
