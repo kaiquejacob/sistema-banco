@@ -40,7 +40,7 @@
 
 API REST de sistema bancário desenvolvida em **Java 25** com **Spring Boot 4**, **Spring Security**, **Spring Data JPA** e **PostgreSQL**.
 
-O sistema oferece cadastro de contas corrente, poupança e investimento, consulta de saldo e extrato, saques e transferências. A interface web atende clientes e administradores. O perfil local `dev` também permite depósitos simulados.
+O sistema oferece cadastro de contas corrente, poupança e investimento, consulta de saldo e extrato, saques e transferências. A interface web atende clientes e administradores. A demo pública e o perfil local `dev` permitem depósitos simulados.
 
 ---
 
@@ -97,7 +97,7 @@ O sistema oferece cadastro de contas corrente, poupança e investimento, consult
 | 🏦 **Criar conta** | `POST /contas` | Público | Cadastra conta, endereço e credencial de acesso |
 | 👤 **Minha conta** | `GET /contas/me` | `CLIENTE` | Retorna os dados da conta autenticada |
 | 📝 **Meu extrato** | `GET /contas/me/extrato` | `CLIENTE` | Retorna o histórico de transações, com limite opcional |
-| 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Credita um depósito quando o saldo simulado está habilitado |
+| 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Credita saldo fictício na própria conta na demo pública e no perfil local `dev` |
 | 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque após confirmar a senha atual |
 | 🔁 **Transferir** | `POST /transferencias` | `CLIENTE` | Transfere da conta autenticada após confirmar a senha atual |
 | 📊 **Listar contas** | `GET /contas` | `ADMIN` | Lista contas paginadas e ordenadas por saldo |
@@ -192,7 +192,9 @@ Abra o [Swagger UI local](http://localhost:8080/swagger-ui.html). O perfil `dev`
 
 ## `BUILD DA API PARA DEPLOY`
 
-O perfil Maven `api` gera o JAR de deploy com as migrações Flyway. A imagem Docker ativa `deploy` por padrão. Use `deploy,demo` para publicar o Swagger.
+O perfil Maven `api` gera o JAR de deploy com as migrações Flyway. A imagem Docker ativa `deploy` por padrão, com depósitos simulados desabilitados. Use `deploy,demo` para habilitar o Swagger e os depósitos simulados.
+
+Na demo pública, cadastre a conta com `saldoInicial` igual a zero. No Swagger, clique em **Authorize**, informe o CPF e a senha da conta e execute `POST /contas/me/depositos` com um valor positivo. O depósito é fictício e aparece em `GET /contas/me/extrato`.
 
 ```bash
 mvn -B -Papi -DskipTests package

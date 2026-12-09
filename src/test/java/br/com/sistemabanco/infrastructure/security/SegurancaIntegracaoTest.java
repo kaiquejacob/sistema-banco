@@ -49,7 +49,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 
-@SpringBootTest(properties = "banco.saldo-simulado.habilitado=true")
+@SpringBootTest(properties = {
+        "banco.saldo-simulado.habilitado=true",
+        "banco.deposito-simulado.habilitado=true"
+})
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SegurancaIntegracaoTest {

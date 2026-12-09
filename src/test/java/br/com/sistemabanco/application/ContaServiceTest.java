@@ -47,7 +47,7 @@ class ContaServiceTest {
 
     @BeforeEach
     void setUp() {
-        contaService = new ContaService(contaDAO, cepService, registroDeConta, true, Clock.systemUTC());
+        contaService = new ContaService(contaDAO, cepService, registroDeConta, true, true, Clock.systemUTC());
         Endereco endereco = new Endereco("01001-000", "Praça da Sé", "Lado ímpar", "Sé",  "SP");
         contaOrigem = new ContaCorrente("João Silva", new BigDecimal("1000.00"), "12345678909", "joao@email.com", endereco);
         contaDestino = new ContaCorrente("Maria Souza", new BigDecimal("500.00"), "98765432100", "maria@email.com", endereco);

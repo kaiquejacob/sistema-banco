@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "seguranca.admin-password=AdminFicticioDemoTeste")
-@ActiveProfiles({"test", "demo", "deploy"})
+@ActiveProfiles({"test", "deploy", "demo"})
 class DemoIntegracaoTest {
     private static final String CPF_CLIENTE = "52998224725";
     private static final String SENHA_CLIENTE = "ClienteFicticioDemoTeste";
@@ -52,6 +52,8 @@ class DemoIntegracaoTest {
                 .andExpect(jsonPath("$.servers[0].url").value("/"))
                 .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"))
                 .andExpect(jsonPath("$.paths['/contas/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/contas/me/depositos'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.security[0].basicAuth").isArray())
                 .andExpect(jsonPath("$.paths['/actuator/health'].get.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/actuator/metrics']").doesNotExist());
         mvc.perform(get("/actuator/health")).andExpect(status().isOk())
@@ -80,9 +82,17 @@ class DemoIntegracaoTest {
         mvc.perform(get("/contas/me").with(cliente)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.saldo").value(0));
         mvc.perform(get("/contas").with(cliente)).andExpect(status().isForbidden());
-        mvc.perform(post("/contas/me/depositos").with(cliente).contentType("application/json")
-                        .content("{\"valor\": 1.00}"))
-                .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.codigo").value("SALDO_SIMULADO_DESABILITADO"));
+        var deposito = "{\"valor\": 1.00}";
+        mvc.perform(post("/contas/me/depositos").contentType("application/json").content(deposito))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/contas/me/depositos").with(cliente).contentType("application/json").content(deposito))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cpf").value(CPF_CLIENTE))
+                .andExpect(jsonPath("$.saldo").value(1));
+        mvc.perform(get("/contas/me/extrato").with(cliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldo").value(1))
+                .andExpect(jsonPath("$.transacoes[0].tipo").value("DEPOSITO"))
+                .andExpect(jsonPath("$.transacoes[0].valor").value(1));
     }
 }

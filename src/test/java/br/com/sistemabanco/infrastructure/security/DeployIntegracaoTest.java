@@ -11,6 +11,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,6 +51,10 @@ class DeployIntegracaoTest {
             mvc.perform(get(rota).with(admin)).andExpect(status().isForbidden());
         }
         mvc.perform(get("/contas").with(admin)).andExpect(status().isOk());
+        mvc.perform(post("/contas/me/depositos").with(user("52998224725").roles("CLIENTE"))
+                        .contentType("application/json").content("{\"valor\": 1.00}"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.codigo").value("SALDO_SIMULADO_DESABILITADO"));
         mvc.perform(post("/contas").contentType("application/json").content("""
                 {
                   "tipo": "CORRENTE",

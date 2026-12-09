@@ -3,6 +3,10 @@ spring:
     activate:
       on-profile: "deploy & demo"
 
+banco:
+  deposito-simulado:
+    habilitado: true
+
 springdoc:
   show-actuator: true
   api-docs:
