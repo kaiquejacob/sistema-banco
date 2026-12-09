@@ -94,6 +94,8 @@ O sistema oferece cadastro de contas corrente, poupança e investimento, consult
 
 [Abrir o Swagger público](https://sistema-banco-api.onrender.com/)
 
+[Testar a API publicada com o cliente Java no IntelliJ IDEA](https://github.com/kaiquejacob/Evolucao-em-Java/tree/main/02-java-avan%C3%A7ado/cliente-http-sistema-banco)
+
 | Operação | Método / Endpoint | Acesso | Descrição |
 |---|---|---|---|
 | 🏦 **Criar conta** | `POST /contas` | Público | Cadastra conta, endereço e credencial de acesso |
