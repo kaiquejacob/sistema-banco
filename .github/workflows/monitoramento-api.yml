@@ -40,10 +40,18 @@ jobs:
           BANCO_MONITOR_CPF: ${{ secrets.BANCO_MONITOR_CPF }}
           BANCO_MONITOR_SENHA: ${{ secrets.BANCO_MONITOR_SENHA }}
         run: |
-          if docker run --rm \
+          summary_dir="$(mktemp -d "${RUNNER_TEMP}/n8n-summary.XXXXXX")"
+          summary_file="$summary_dir/summary"
+          trap 'rm -f -- "$summary_file"; rmdir -- "$summary_dir"' EXIT
+          touch "$summary_file"
+          chmod 0660 "$summary_file"
+
+          status=0
+          docker run --rm \
             --add-host host.docker.internal:host-gateway \
+            --group-add "$(stat -c %g "$summary_file")" \
             --mount "type=bind,source=${GITHUB_WORKSPACE}/workflows,target=/workflows,readonly" \
-            --mount "type=bind,source=${GITHUB_STEP_SUMMARY},target=/github-step-summary" \
+            --mount "type=bind,source=${summary_file},target=/github-step-summary" \
             --env BANCO_MONITOR_CPF \
             --env BANCO_MONITOR_SENHA \
             --env GITHUB_STEP_SUMMARY=/github-step-summary \
@@ -52,12 +60,11 @@ jobs:
             --env N8N_MONITOR_WORKFLOW=/workflows/monitoramento-api-publica.json \
             --entrypoint node \
             docker.n8n.io/n8nio/n8n:3.5.8 \
-            /workflows/executar-monitoramento.mjs; then
-            exit 0
-          else
-            status=$?
-            if ! grep -q '^## Monitoramento da API pública' "$GITHUB_STEP_SUMMARY"; then
-              printf '## Monitoramento da API pública\n\nFalha ao iniciar o contêiner. Categoria: `container_start_failed`.\n' >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit "$status"
+            /workflows/executar-monitoramento.mjs || status=$?
+
+          if [[ -s "$summary_file" ]]; then
+            cat "$summary_file" >> "$GITHUB_STEP_SUMMARY"
+          elif (( status != 0 )); then
+            printf '## Monitoramento da API pública\n\nFalha ao iniciar o contêiner. Categoria: `container_start_failed`.\n' >> "$GITHUB_STEP_SUMMARY"
           fi
+          exit "$status"
