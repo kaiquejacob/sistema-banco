@@ -1,0 +1,63 @@
+name: Monitoramento da API
+
+on:
+  schedule:
+    - cron: '17 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoramento-api-publica
+  cancel-in-progress: false
+
+jobs:
+  monitoramento:
+    name: Checar API pública
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verificar secrets obrigatórios
+        shell: bash
+        env:
+          BANCO_MONITOR_CPF: ${{ secrets.BANCO_MONITOR_CPF }}
+          BANCO_MONITOR_SENHA: ${{ secrets.BANCO_MONITOR_SENHA }}
+        run: |
+          if [[ -z "$BANCO_MONITOR_CPF" || -z "$BANCO_MONITOR_SENHA" ]]; then
+            printf '## Monitoramento da API pública\n\nFalha de configuração. Categoria: `secrets_missing`.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Configure BANCO_MONITOR_CPF e BANCO_MONITOR_SENHA em Actions secrets."
+            exit 1
+          fi
+
+      - name: Executar monitoramento descartável
+        shell: bash
+        env:
+          BANCO_MONITOR_CPF: ${{ secrets.BANCO_MONITOR_CPF }}
+          BANCO_MONITOR_SENHA: ${{ secrets.BANCO_MONITOR_SENHA }}
+        run: |
+          if docker run --rm \
+            --add-host host.docker.internal:host-gateway \
+            --mount "type=bind,source=${GITHUB_WORKSPACE}/workflows,target=/workflows,readonly" \
+            --mount "type=bind,source=${GITHUB_STEP_SUMMARY},target=/github-step-summary" \
+            --env BANCO_MONITOR_CPF \
+            --env BANCO_MONITOR_SENHA \
+            --env GITHUB_STEP_SUMMARY=/github-step-summary \
+            --env N8N_BLOCK_ENV_ACCESS_IN_NODE=true \
+            --env N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true \
+            --env N8N_MONITOR_WORKFLOW=/workflows/monitoramento-api-publica.json \
+            --entrypoint node \
+            docker.n8n.io/n8nio/n8n:3.5.8 \
+            /workflows/executar-monitoramento.mjs; then
+            exit 0
+          else
+            status=$?
+            if ! grep -q '^## Monitoramento da API pública' "$GITHUB_STEP_SUMMARY"; then
+              printf '## Monitoramento da API pública\n\nFalha ao iniciar o contêiner. Categoria: `container_start_failed`.\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$status"
+          fi
