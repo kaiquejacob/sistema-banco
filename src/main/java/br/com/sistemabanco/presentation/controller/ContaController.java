@@ -4,7 +4,10 @@ import br.com.sistemabanco.application.ContaService;
 import br.com.sistemabanco.infrastructure.security.ConfirmacaoDeSenha;
 import br.com.sistemabanco.domain.model.ContaBancaria;
 import br.com.sistemabanco.presentation.mapper.ExtratoMapper;
+import br.com.sistemabanco.presentation.requests.AlterarSenhaRequest;
+import br.com.sistemabanco.presentation.requests.AtualizarCadastroRequest;
 import br.com.sistemabanco.presentation.requests.CriarContaRequest;
+import br.com.sistemabanco.presentation.requests.EncerrarContaRequest;
 import br.com.sistemabanco.presentation.requests.SaqueRequest;
 import br.com.sistemabanco.presentation.requests.ValorRequest;
 import br.com.sistemabanco.presentation.responses.ContaResponse;
@@ -17,6 +20,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -103,6 +107,74 @@ public class ContaController {
     @GetMapping("/me")
     public ContaResponse minhaConta(Principal principal) {
         return ContaResponse.de(contaService.buscarResumoConta(principal.getName()));
+    }
+
+    @Operation(summary = "Atualiza os dados cadastrais da conta autenticada",
+            description = "Envie pelo menos um campo entre titular, email e cep. Campos omitidos conservam o valor atual.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Cadastro atualizado"),
+            @ApiResponse(responseCode = "400", description = "Dados inválidos ou CEP inexistente",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas"),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente"),
+            @ApiResponse(responseCode = "404", description = "Conta ativa não encontrada"),
+            @ApiResponse(responseCode = "409", description = "Conflito de persistência"),
+            @ApiResponse(responseCode = "415", description = "O corpo deve usar application/json"),
+            @ApiResponse(responseCode = "502", description = "Falha ao consultar o ViaCEP",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "503", description = "Banco indisponível")
+    })
+    @PatchMapping(value = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> atualizarCadastro(Principal principal, @Valid @RequestBody AtualizarCadastroRequest request) {
+        contaService.atualizarCadastro(principal.getName(), request.titular(), request.email(), request.cep());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Altera a senha da conta autenticada",
+            description = "Confirme a senha atual no corpo. Após a troca, atualize as credenciais em Authorize.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Senha alterada"),
+            @ApiResponse(responseCode = "400", description = "Dados inválidos"),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes ou inválidas"),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente"),
+            @ApiResponse(responseCode = "404", description = "Conta ativa não encontrada"),
+            @ApiResponse(responseCode = "409", description = "Conflito de persistência"),
+            @ApiResponse(responseCode = "415", description = "O corpo deve usar application/json"),
+            @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "503", description = "Banco indisponível")
+    })
+    @PatchMapping(value = "/me/senha", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> alterarSenha(Principal principal, @Valid @RequestBody AlterarSenhaRequest request) {
+        contaService.alterarSenha(principal.getName(), request.senhaAtual(), request.novaSenha());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Encerra a conta autenticada",
+            description = "Exige saldo zero e confirmação da senha atual no corpo. "
+                    + "O encerramento revoga a credencial, preserva o histórico e mantém o CPF reservado.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Conta encerrada"),
+            @ApiResponse(responseCode = "400", description = "Corpo ou senha atual inválidos"),
+            @ApiResponse(responseCode = "401", description = "Credenciais ausentes, inválidas ou revogadas"),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a cliente"),
+            @ApiResponse(responseCode = "404", description = "Conta ativa não encontrada"),
+            @ApiResponse(responseCode = "409", description = "Saldo diferente de zero ou conflito de persistência",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "415", description = "O corpo deve usar application/json"),
+            @ApiResponse(responseCode = "422", description = "SENHA_CONFIRMACAO_INVALIDA",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "503", description = "Banco indisponível")
+    })
+    @DeleteMapping(value = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> encerrarConta(Principal principal, @Valid @RequestBody EncerrarContaRequest request) {
+        contaService.encerrarConta(principal.getName(), request.senhaAtual());
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Consulta o extrato do cliente autenticado", description = """

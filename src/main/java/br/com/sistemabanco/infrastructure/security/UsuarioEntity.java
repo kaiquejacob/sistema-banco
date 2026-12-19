@@ -44,6 +44,10 @@ public class UsuarioEntity {
         return senhaHash;
     }
 
+    void atualizarSenhaHash(String senhaHash) {
+        this.senhaHash = senhaHash;
+    }
+
     public Papel getPapel() {
         return papel;
     }

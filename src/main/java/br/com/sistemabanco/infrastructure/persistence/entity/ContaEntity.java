@@ -12,6 +12,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "contas")
@@ -36,6 +37,9 @@ public class ContaEntity {
 
     @Column(name = "data_abertura", nullable = false)
     private LocalDate dataAbertura;
+
+    @Column(name = "encerrada_em")
+    private LocalDateTime encerradaEm;
 
     // Colunas legadas mantidas para compatibilidade com o esquema existente.
     @Column(name = "saques_realizados", nullable = false)
@@ -131,5 +135,12 @@ public class ContaEntity {
         return version;
     }
 
+    public LocalDateTime getEncerradaEm() {
+        return encerradaEm;
+    }
+
+    public void encerrar(LocalDateTime momento) {
+        encerradaEm = momento;
+    }
 
 }

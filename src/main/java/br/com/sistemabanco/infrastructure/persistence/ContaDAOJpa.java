@@ -13,6 +13,9 @@ import br.com.sistemabanco.infrastructure.persistence.mapper.TransacaoPersistenc
 import br.com.sistemabanco.infrastructure.persistence.repository.ContaJpaRepository;
 import br.com.sistemabanco.infrastructure.persistence.repository.EnderecoJpaRepository;
 import br.com.sistemabanco.infrastructure.persistence.repository.TransacaoJpaRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -38,6 +41,9 @@ public class ContaDAOJpa implements ContaDAO {
     private final TransacaoJpaRepository transacaoRepository;
     private final TransactionTemplate consultaEmNovaTransacao;
     private final Clock relogioBancario;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public ContaDAOJpa(
             ContaJpaRepository contaRepository,
@@ -84,6 +90,40 @@ public class ContaDAOJpa implements ContaDAO {
                     TransacaoPersistenceMapper.toEntity(transacao, entity)
             );
         }
+    }
+
+    @Override
+    public boolean existePorCpf(String cpf) {
+        return contaRepository.existsById(cpf);
+    }
+
+    @Override
+    @Transactional
+    public void atualizarCadastro(String cpf, String titular, String email, Endereco endereco) {
+        ContaEntity conta = buscarEntity(cpf);
+        if (titular != null) {
+            conta.setTitular(titular);
+        }
+        if (email != null) {
+            conta.setEmail(email);
+        }
+        if (endereco != null) {
+            // Um patch só de endereço também precisa disputar a versão da conta.
+            entityManager.lock(conta, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+            sincronizarEndereco(endereco, conta);
+        }
+        enviarAlteracoesTraduzindoConflito();
+    }
+
+    @Override
+    @Transactional
+    public void encerrarSeSaldoZero(String cpf) {
+        ContaEntity conta = buscarEntity(cpf);
+        if (conta.getSaldo().signum() != 0) {
+            throw new ContaComSaldoException("O saldo precisa ser zero para encerrar a conta.");
+        }
+        conta.encerrar(HorarioBancario.agora(relogioBancario));
+        enviarAlteracoesTraduzindoConflito();
     }
 
     @Override
@@ -150,17 +190,18 @@ public class ContaDAOJpa implements ContaDAO {
     @Override
     @Transactional
     public void deletar(String cpf) {
+        Optional<ContaEntity> contaAtiva = buscarEntityAtiva(cpf);
+        if (contaAtiva.isEmpty()) {
+            return;
+        }
         if (transacaoRepository.existsByConta_Cpf(cpf)) {
             throw new ContaComHistoricoException(
                     "Não é possível excluir uma conta que possui transações."
             );
         }
 
-        contaRepository.findById(cpf).ifPresent(conta -> {
-            enderecoRepository.findByConta_Cpf(cpf)
-                    .ifPresent(enderecoRepository::delete);
-            contaRepository.delete(conta);
-        });
+        enderecoRepository.findByConta_Cpf(cpf).ifPresent(enderecoRepository::delete);
+        contaRepository.delete(contaAtiva.orElseThrow());
     }
 
     @Override
@@ -174,7 +215,7 @@ public class ContaDAOJpa implements ContaDAO {
     @Override
     @Transactional(readOnly = true)
     public long contarContas() {
-        return contaRepository.count();
+        return contaRepository.countByEncerradaEmIsNull();
     }
 
     private boolean existeEmNovaTransacao(String cpf) {
@@ -220,7 +261,7 @@ public class ContaDAOJpa implements ContaDAO {
     @Override
     @Transactional(readOnly = true)
     public Optional<PaginaDeExtrato> buscarExtratoPaginado(String cpf, int pagina, int tamanho) {
-        return contaRepository.findById(cpf).map(entity -> {
+        return buscarEntityAtiva(cpf).map(entity -> {
             PageRequest recorte = PageRequest.of(pagina, tamanho);
             long total = transacaoRepository.countByConta_Cpf(cpf);
             List<TransacaoEntity> transacoes = recorte.getOffset() < total
@@ -231,7 +272,7 @@ public class ContaDAOJpa implements ContaDAO {
     }
 
     private Optional<ContaBancaria> buscarPorCpf(String cpf, PageRequest recorte) {
-        return contaRepository.findById(cpf).map(entity -> {
+        return buscarEntityAtiva(cpf).map(entity -> {
             List<TransacaoEntity> transacoes = recorte == null
                     ? transacaoRepository.findByConta_CpfOrderByDataHoraAscIdAsc(cpf)
                     : transacaoRepository.findByConta_CpfOrderByDataHoraDescIdDesc(cpf, recorte).reversed();
@@ -248,10 +289,14 @@ public class ContaDAOJpa implements ContaDAO {
     }
 
     private ContaEntity buscarEntity(String cpf) {
-        return contaRepository.findById(cpf)
+        return buscarEntityAtiva(cpf)
                 .orElseThrow(() -> new ContaNaoEncontradaException(
                         "Conta não encontrada para o CPF: " + cpf
                 ));
+    }
+
+    private Optional<ContaEntity> buscarEntityAtiva(String cpf) {
+        return contaRepository.findById(cpf).filter(conta -> conta.getEncerradaEm() == null);
     }
 
     private ContaBancaria converterParaDominio(ContaEntity entity) {

@@ -1,6 +1,7 @@
 package br.com.sistemabanco.domain.repository;
 
 import br.com.sistemabanco.domain.model.ContaBancaria;
+import br.com.sistemabanco.domain.model.Endereco;
 import br.com.sistemabanco.domain.model.PaginaDeExtrato;
 import br.com.sistemabanco.domain.model.ResumoConta;
 import br.com.sistemabanco.domain.model.Transacao;
@@ -11,6 +12,12 @@ import java.util.Optional;
 
 public interface ContaDAO {
     void salvar(ContaBancaria conta);
+
+    boolean existePorCpf(String cpf);
+
+    void atualizarCadastro(String cpf, String titular, String email, Endereco endereco);
+
+    void encerrarSeSaldoZero(String cpf);
 
     void movimentarComTransacao(ContaBancaria conta, List<Transacao> novasTransacoes);
 

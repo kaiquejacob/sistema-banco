@@ -34,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -68,6 +69,23 @@ class ContaControllerTest {
     }
 
     // ---- cadastro (público) ----
+
+    @Test
+    void autoatendimentoAceitaApenasTextoNosCamposDeSenha() throws Exception {
+        mockMvc.perform(patch("/contas/me/senha").principal(CLIENTE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"senhaAtual\":\"SenhaAtual\",\"novaSenha\":12345678}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/contas/me/senha").principal(CLIENTE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"senhaAtual\":true,\"novaSenha\":\"NovaSenhaValida\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/contas/me").principal(CLIENTE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"senhaAtual\":12345678}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(contaService);
+    }
 
     @Test
     void deveCriarContaERetornar201ComLocation() throws Exception {

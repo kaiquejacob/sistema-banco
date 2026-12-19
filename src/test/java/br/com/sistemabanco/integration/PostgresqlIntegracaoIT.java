@@ -2,7 +2,10 @@ package br.com.sistemabanco.integration;
 
 import br.com.sistemabanco.application.ContaService;
 import br.com.sistemabanco.domain.exception.ConflitoConcorrenciaException;
+import br.com.sistemabanco.domain.exception.ContaComSaldoException;
+import br.com.sistemabanco.domain.exception.ContaNaoEncontradaException;
 import br.com.sistemabanco.domain.exception.SaldoInsuficienteException;
+import br.com.sistemabanco.domain.exception.SenhaConfirmacaoInvalidaException;
 import br.com.sistemabanco.domain.model.ContaCorrente;
 import br.com.sistemabanco.domain.model.Endereco;
 import br.com.sistemabanco.domain.model.TipoTransacao;
@@ -11,11 +14,13 @@ import br.com.sistemabanco.domain.repository.ContaDAO;
 import br.com.sistemabanco.domain.repository.CredencialDAO;
 import br.com.sistemabanco.presentation.mapper.ExtratoMapper;
 import br.com.sistemabanco.presentation.responses.ExtratoResponse;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -26,6 +31,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -107,6 +114,9 @@ class PostgresqlIntegracaoIT {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
     private WebApplicationContext contexto;
 
     private MockMvc mvc;
@@ -120,9 +130,186 @@ class PostgresqlIntegracaoIT {
     }
 
     @Test
-    void flywayAplicaV1NoPostgresqlReal() {
-        assertEquals(List.of("1"), jdbc.queryForList(
-                "SELECT version FROM flyway_schema_history WHERE success", String.class));
+    void flywayAplicaV1EV2NoPostgresqlReal() {
+        assertEquals(List.of("1", "2"), jdbc.queryForList(
+                "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class));
+        criarConta(CPF_A, "10.00");
+        assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update("UPDATE contas SET encerrada_em = CURRENT_TIMESTAMP WHERE cpf = ?", CPF_A));
+    }
+
+    @Test
+    void flywayMigraBaseV1PreservandoDadosExistentes() {
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas("migracao_v1").target("1").load().migrate();
+        jdbc.update("""
+                INSERT INTO migracao_v1.contas (cpf, titular, email, tipo, saldo)
+                VALUES (?, 'Cliente da V1', 'cliente@example.com', 'CORRENTE', 10.00)
+                """, CPF_A);
+        jdbc.update("INSERT INTO migracao_v1.enderecos (cpf_titular, cep) VALUES (?, '01001000')", CPF_A);
+        jdbc.update("""
+                INSERT INTO migracao_v1.usuarios (login, senha_hash, papel, cpf_titular)
+                VALUES (?, 'hash de teste', 'CLIENTE', ?)
+                """, CPF_A, CPF_A);
+        jdbc.update("""
+                INSERT INTO migracao_v1.transacoes (cpf_titular, tipo, valor, data_hora)
+                VALUES (?, 'DEPOSITO', 10.00, TIMESTAMP '2026-01-01 12:00:00')
+                """, CPF_A);
+        var lancamentos = jdbc.queryForList("SELECT * FROM migracao_v1.transacoes");
+
+        var flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas("migracao_v1").load();
+        assertEquals(1, flyway.migrate().migrationsExecuted);
+        assertEquals(0, flyway.migrate().migrationsExecuted);
+        assertTrue(existe("SELECT EXISTS (SELECT FROM migracao_v1.contas WHERE cpf = ? AND encerrada_em IS NULL AND saldo = 10)", CPF_A));
+        assertTrue(existe("SELECT EXISTS (SELECT FROM migracao_v1.enderecos WHERE cpf_titular = ? AND cep = '01001000')", CPF_A));
+        assertTrue(existe("SELECT EXISTS (SELECT FROM migracao_v1.usuarios WHERE login = ? AND senha_hash = 'hash de teste')", CPF_A));
+        assertEquals(lancamentos, jdbc.queryForList("SELECT * FROM migracao_v1.transacoes"));
+    }
+
+    @Test
+    void encerramentoVenceTransferenciaIniciadaComVersaoAntiga() throws Exception {
+        criarConta(CPF_A, "10.00");
+        criarConta(CPF_B, "0.00");
+        credencialDAO.criarCliente(CPF_B, SENHA_CLIENTE);
+        var antes = extrato(CPF_A);
+        var transferenciaCalculada = new CountDownLatch(1);
+        var contaEncerrada = new CountDownLatch(1);
+        doAnswer(invocacao -> {
+            transferenciaCalculada.countDown();
+            aguardar(contaEncerrada);
+            return invocacao.callRealMethod();
+        }).when(contaDAO).transferirComTransacao(any(), any(), any());
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var transferencia = executor.submit(() -> assertThrows(ConflitoConcorrenciaException.class,
+                    () -> contaService.transferir(CPF_A, CPF_B, BigDecimal.ONE)));
+            try {
+                aguardar(transferenciaCalculada);
+                contaService.encerrarConta(CPF_B, SENHA_CLIENTE);
+            } finally {
+                contaEncerrada.countDown();
+            }
+            transferencia.get(15, TimeUnit.SECONDS);
+        }
+        assertEquals(antes, extrato(CPF_A));
+        assertTrue(existe("SELECT EXISTS (SELECT FROM contas WHERE cpf = ? AND encerrada_em IS NOT NULL AND saldo = 0)", CPF_B));
+        assertFalse(existe("SELECT EXISTS (SELECT FROM transacoes WHERE cpf_titular = ?)", CPF_B));
+        assertFalse(existe("SELECT EXISTS (SELECT FROM usuarios WHERE login = ?)", CPF_B));
+    }
+
+    @Test
+    void creditoConfirmadoPrimeiroPreservaContaECredencial() throws Exception {
+        criarConta(CPF_A, "10.00");
+        criarConta(CPF_B, "0.00");
+        credencialDAO.criarCliente(CPF_B, SENHA_CLIENTE);
+        var senhaConfirmada = new CountDownLatch(1);
+        var creditoConfirmado = new CountDownLatch(1);
+        doAnswer(invocacao -> {
+            senhaConfirmada.countDown();
+            aguardar(creditoConfirmado);
+            return invocacao.callRealMethod();
+        }).when(contaDAO).encerrarSeSaldoZero(CPF_B);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var fechamento = executor.submit(() -> assertThrows(ContaComSaldoException.class,
+                    () -> contaService.encerrarConta(CPF_B, SENHA_CLIENTE)));
+            try {
+                aguardar(senhaConfirmada);
+                contaService.transferir(CPF_A, CPF_B, BigDecimal.ONE);
+            } finally {
+                creditoConfirmado.countDown();
+            }
+            fechamento.get(15, TimeUnit.SECONDS);
+        }
+        assertEquals(new BigDecimal("9.00"), contaService.buscarResumoConta(CPF_A).saldo());
+        assertEquals(new BigDecimal("1.00"), contaService.buscarResumoConta(CPF_B).saldo());
+        assertLancamento(contaService.buscarConta(CPF_B).getHistorico(), TipoTransacao.TRANSFERENCIA_RECEBIDA,
+                new BigDecimal("1.00"));
+        mvc.perform(get("/contas/me").with(httpBasic(CPF_B, SENHA_CLIENTE))).andExpect(status().isOk());
+    }
+
+    @Test
+    void trocaDeSenhaConcorrenteValidaOHashAtualizado() throws Exception {
+        criarConta(CPF_A, "0.00");
+        credencialDAO.criarCliente(CPF_A, SENHA_CLIENTE);
+        var senhaGravada = new CountDownLatch(1);
+        var segundaTrocaIniciada = new CountDownLatch(1);
+        var transacao = new TransactionTemplate(transactionManager);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var primeira = executor.submit(() -> transacao.executeWithoutResult(status -> {
+                contaService.alterarSenha(CPF_A, SENHA_CLIENTE, "PrimeiraNovaSenha");
+                senhaGravada.countDown();
+                aguardar(segundaTrocaIniciada);
+            }));
+            var segunda = executor.submit(() -> {
+                aguardar(senhaGravada);
+                segundaTrocaIniciada.countDown();
+                return assertThrows(SenhaConfirmacaoInvalidaException.class,
+                        () -> contaService.alterarSenha(CPF_A, SENHA_CLIENTE, "SegundaNovaSenha"));
+            });
+            primeira.get(15, TimeUnit.SECONDS);
+            segunda.get(15, TimeUnit.SECONDS);
+        }
+        mvc.perform(get("/contas/me").with(httpBasic(CPF_A, "PrimeiraNovaSenha"))).andExpect(status().isOk());
+        mvc.perform(get("/contas/me").with(httpBasic(CPF_A, "SegundaNovaSenha"))).andExpect(status().isUnauthorized());
+        assertThrows(SenhaConfirmacaoInvalidaException.class,
+                () -> contaService.encerrarConta(CPF_A, SENHA_CLIENTE));
+    }
+
+    @Test
+    void encerramentoRevogaCredencialMesmoComTrocaJaIniciada() throws Exception {
+        criarConta(CPF_A, "0.00");
+        credencialDAO.criarCliente(CPF_A, SENHA_CLIENTE);
+        var confirmacaoConcluida = new CountDownLatch(1);
+        var trocaIniciada = new CountDownLatch(1);
+        doAnswer(invocacao -> {
+            confirmacaoConcluida.countDown();
+            aguardar(trocaIniciada);
+            return invocacao.callRealMethod();
+        }).when(contaDAO).encerrarSeSaldoZero(CPF_A);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var fechamento = executor.submit(() -> contaService.encerrarConta(CPF_A, SENHA_CLIENTE));
+            var troca = executor.submit(() -> {
+                aguardar(confirmacaoConcluida);
+                trocaIniciada.countDown();
+                return assertThrows(ContaNaoEncontradaException.class,
+                        () -> contaService.alterarSenha(CPF_A, SENHA_CLIENTE, "PrimeiraNovaSenha"));
+            });
+            fechamento.get(15, TimeUnit.SECONDS);
+            troca.get(15, TimeUnit.SECONDS);
+        }
+        assertFalse(existe("SELECT EXISTS (SELECT FROM usuarios WHERE login = ?)", CPF_A));
+        assertTrue(contaDAO.buscarPorCpf(CPF_A).isEmpty());
+        assertTrue(existe("SELECT EXISTS (SELECT FROM enderecos WHERE cpf_titular = ?)", CPF_A));
+    }
+
+    @Test
+    void patchSoDeEnderecoDisputaVersaoDaConta() throws Exception {
+        criarConta(CPF_A, "0.00");
+        Endereco enderecoSalvo = new Endereco("20040020", "Rua Um", "Centro", "Rio de Janeiro", "RJ");
+        Endereco enderecoObsoleto = new Endereco("30140071", "Rua Dois", "Centro", "Belo Horizonte", "MG");
+        var contaCarregada = new CountDownLatch(1);
+        var atualizacaoConfirmada = new CountDownLatch(1);
+        var transacao = new TransactionTemplate(transactionManager);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var patchObsoleto = executor.submit(() -> assertThrows(OptimisticLockingFailureException.class,
+                    () -> transacao.executeWithoutResult(status -> {
+                        contaService.buscarConta(CPF_A);
+                        contaCarregada.countDown();
+                        aguardar(atualizacaoConfirmada);
+                        contaDAO.atualizarCadastro(CPF_A, null, null, enderecoObsoleto);
+                    })));
+            try {
+                aguardar(contaCarregada);
+                contaDAO.atualizarCadastro(CPF_A, null, null, enderecoSalvo);
+            } finally {
+                atualizacaoConfirmada.countDown();
+            }
+            patchObsoleto.get(15, TimeUnit.SECONDS);
+        }
+        assertEquals(enderecoSalvo, contaService.buscarConta(CPF_A).getEndereco());
     }
 
     @Test
@@ -371,6 +558,15 @@ class PostgresqlIntegracaoIT {
 
     private boolean existe(String consulta, String cpf) {
         return Boolean.TRUE.equals(jdbc.queryForObject(consulta, Boolean.class, cpf));
+    }
+
+    private void aguardar(CountDownLatch marco) {
+        try {
+            assertTrue(marco.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Teste concorrente interrompido", ex);
+        }
     }
 
     private void assertLancamento(List<Transacao> historico, TipoTransacao tipo, BigDecimal valor) {

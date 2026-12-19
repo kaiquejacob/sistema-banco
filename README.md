@@ -100,6 +100,9 @@ O sistema oferece cadastro de contas corrente, poupança e investimento, consult
 |---|---|---|---|
 | 🏦 **Criar conta** | `POST /contas` | Público | Cadastra conta, endereço e credencial de acesso |
 | 👤 **Minha conta** | `GET /contas/me` | `CLIENTE` | Retorna os dados da conta autenticada |
+| ✏️ **Atualizar cadastro** | `PATCH /contas/me` | `CLIENTE` | Atualiza titular, e-mail ou CEP |
+| 🔑 **Alterar senha** | `PATCH /contas/me/senha` | `CLIENTE` | Recebe `senhaAtual` e `novaSenha` |
+| 🔒 **Encerrar conta** | `DELETE /contas/me` | `CLIENTE` | Recebe `senhaAtual` e exige saldo zero |
 | 📝 **Meu extrato** | `GET /contas/me/extrato` | `CLIENTE` | Retorna o histórico de transações, com limite opcional |
 | 💰 **Depositar** | `POST /contas/me/depositos` | `CLIENTE` | Credita saldo fictício na própria conta na demo pública e no perfil local `dev` |
 | 🏧 **Sacar** | `POST /contas/me/saques` | `CLIENTE` | Realiza saque após confirmar a senha atual |
@@ -112,6 +115,8 @@ O sistema oferece cadastro de contas corrente, poupança e investimento, consult
 | 📈 **Métricas** | `GET /actuator/prometheus` | `ADMIN`, `COLETA_METRICAS` | Expõe métricas no formato Prometheus |
 
 Para testar no Swagger, execute `GET /actuator/health`. Depois, crie uma conta em `POST /contas` com dados fictícios, um CEP válido e `saldoInicial: 0`. A resposta é `201` com `Location: /contas/me`. Use **Authorize** com o CPF e a senha cadastrados e consulte `GET /contas/me` ou `GET /contas/me/extrato`.
+
+Após alterar a senha, atualize as credenciais em **Authorize**. O encerramento preserva o histórico, reserva o CPF e impede login e movimentações, inclusive transferências recebidas.
 
 Os extratos aceitam paginação por `pagina` e `tamanho`. No extrato do cliente, `limite` é uma alternativa à paginação. O limite diário de saque reinicia à meia-noite em `America/Sao_Paulo`.
 
