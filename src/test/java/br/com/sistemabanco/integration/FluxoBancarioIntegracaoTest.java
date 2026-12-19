@@ -108,6 +108,24 @@ class FluxoBancarioIntegracaoTest {
     }
 
     @Test
+    void swaggerDocumentaOContratoDeAutoatendimento() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.security[0].basicAuth").isArray())
+                .andExpect(jsonPath("$.paths['/contas/me'].patch.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/contas/me'].patch.responses['502']").exists())
+                .andExpect(jsonPath("$.paths['/contas/me/senha'].patch.responses['422']").exists())
+                .andExpect(jsonPath("$.paths['/contas/me/senha'].patch.responses['429']['$ref']")
+                        .value("#/components/responses/LimiteDeTentativas"))
+                .andExpect(jsonPath("$.paths['/contas/me'].delete.requestBody.required").value(true))
+                .andExpect(jsonPath("$.paths['/contas/me'].delete.responses['409']").exists())
+                .andExpect(jsonPath("$.components.schemas.AtualizarCadastroRequest.properties.cpf").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.AlterarSenhaRequest.properties.novaSenha.writeOnly").value(true))
+                .andExpect(jsonPath("$.components.schemas.EncerrarContaRequest.properties.senhaAtual.format").value("password"))
+                .andExpect(jsonPath("$.components.schemas.EncerrarContaRequest.properties.senhaAtual.writeOnly").value(true));
+    }
+
+    @Test
     void depositoDeveAumentarSaldoECriarTransacao() throws Exception {
         mvc.perform(post("/contas/me/depositos")
                         .with(httpBasic(CPF_DEPOSITO, SENHA))

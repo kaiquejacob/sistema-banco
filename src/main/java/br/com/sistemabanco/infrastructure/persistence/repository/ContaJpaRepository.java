@@ -14,11 +14,13 @@ public interface ContaJpaRepository
 
     @Query("select new br.com.sistemabanco.domain.model.ResumoConta("
             + "c.cpf, c.titular, c.tipo, c.saldo) "
-            + "from ContaEntity c order by c.saldo desc, c.cpf asc")
+            + "from ContaEntity c where c.encerradaEm is null order by c.saldo desc, c.cpf asc")
     List<ResumoConta> listarResumosPorSaldo(Pageable pageable);
 
     @Query("select new br.com.sistemabanco.domain.model.ResumoConta("
             + "c.cpf, c.titular, c.tipo, c.saldo) "
-            + "from ContaEntity c where c.cpf = :cpf")
+            + "from ContaEntity c where c.cpf = :cpf and c.encerradaEm is null")
     Optional<ResumoConta> buscarResumoPorCpf(String cpf);
+
+    long countByEncerradaEmIsNull();
 }

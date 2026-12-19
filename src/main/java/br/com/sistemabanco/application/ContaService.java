@@ -4,10 +4,12 @@ import br.com.sistemabanco.domain.exception.ContaComSaldoException;
 import br.com.sistemabanco.domain.exception.ContaNaoEncontradaException;
 import br.com.sistemabanco.domain.exception.CpfInvalidoException;
 import br.com.sistemabanco.domain.exception.CpfJaCadastradoException;
+import br.com.sistemabanco.domain.exception.EmailInvalidoException;
 import br.com.sistemabanco.domain.exception.SaldoSimuladoDesabilitadoException;
 import br.com.sistemabanco.domain.factory.ContaFactory;
 import br.com.sistemabanco.domain.model.*;
 import br.com.sistemabanco.domain.repository.ContaDAO;
+import br.com.sistemabanco.domain.repository.CredencialDAO;
 import br.com.sistemabanco.domain.service.CepService;
 import br.com.sistemabanco.domain.util.LimiteSenhaBcrypt;
 import br.com.sistemabanco.domain.util.Validador;
@@ -26,6 +28,7 @@ public class ContaService {
     private final ContaDAO contaDAO;
     private final CepService cepService;
     private final RegistroDeConta registroDeConta;
+    private final CredencialDAO credencialDAO;
     private final boolean saldoInicialPositivoHabilitado;
     private final boolean depositoSimuladoHabilitado;
     private final Clock relogioBancario;
@@ -34,16 +37,18 @@ public class ContaService {
             ContaDAO contaDAO,
             CepService cepService,
             RegistroDeConta registroDeConta,
+            CredencialDAO credencialDAO,
             @Value("${banco.saldo-simulado.habilitado:false}") boolean saldoInicialPositivoHabilitado,
             @Value("${banco.deposito-simulado.habilitado:false}") boolean depositoSimuladoHabilitado,
             @Qualifier("relogioBancario") Clock relogioBancario
     ) {
-        if (contaDAO == null || cepService == null || registroDeConta == null) {
+        if (contaDAO == null || cepService == null || registroDeConta == null || credencialDAO == null) {
             throw new IllegalArgumentException("As dependências do serviço não podem ser nulas.");
         }
         this.contaDAO = contaDAO;
         this.cepService = cepService;
         this.registroDeConta = registroDeConta;
+        this.credencialDAO = credencialDAO;
         this.saldoInicialPositivoHabilitado = saldoInicialPositivoHabilitado;
         this.depositoSimuladoHabilitado = depositoSimuladoHabilitado;
         this.relogioBancario = relogioBancario;
@@ -55,7 +60,7 @@ public class ContaService {
             throw new SaldoSimuladoDesabilitadoException("Informe saldo inicial zero para cadastrar a conta.");
         }
         String cpfNormalizado = validarCpf(cpf);
-        if (contaDAO.buscarPorCpf(cpfNormalizado).isPresent()) {
+        if (contaDAO.existePorCpf(cpfNormalizado)) {
             throw new CpfJaCadastradoException("Já existe uma conta cadastrada para o CPF: " + cpfNormalizado);
         }
         Endereco endereco = cepService.buscarEnderecoPorCep(cep);
@@ -104,6 +109,30 @@ public class ContaService {
 
         contaDAO.transferirComTransacao(origem, destino, valor);
         return ResumoConta.de(origem);
+    }
+
+    @Transactional
+    public void encerrarConta(String cpf, String senhaAtual) {
+        String cpfNormalizado = validarCpf(cpf);
+        credencialDAO.confirmarERemoverCliente(cpfNormalizado, senhaAtual);
+        contaDAO.encerrarSeSaldoZero(cpfNormalizado);
+    }
+
+    public void alterarSenha(String cpf, String senhaAtual, String novaSenha) {
+        LimiteSenhaBcrypt.validar(novaSenha);
+        credencialDAO.alterarSenha(validarCpf(cpf), senhaAtual, novaSenha);
+    }
+
+    public void atualizarCadastro(String cpf, String titular, String email, String cep) {
+        String cpfNormalizado = validarCpf(cpf);
+        if (titular != null && !Validador.validarNome(titular)) {
+            throw new IllegalArgumentException("Nome do titular inválido.");
+        }
+        if (email != null && !Validador.validarEmail(email)) {
+            throw new EmailInvalidoException("E-mail inválido.");
+        }
+        Endereco endereco = cep == null ? null : cepService.buscarEnderecoPorCep(cep);
+        contaDAO.atualizarCadastro(cpfNormalizado, titular, email, endereco);
     }
 
     @Transactional

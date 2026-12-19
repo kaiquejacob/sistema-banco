@@ -21,18 +21,31 @@ public class ConfirmacaoDeSenha {
     }
 
     public void exigir(String login, String senha) {
-        protecao.confirmar(login, () -> verificar(login, senha));
+        protecao.confirmar(login, () -> {
+            validarFormato(senha);
+            UsuarioEntity cliente = usuarios.findById(login)
+                    .filter(usuario -> usuario.getPapel() == Papel.CLIENTE)
+                    .orElseThrow(SenhaConfirmacaoInvalidaException::new);
+            verificarHash(senha, cliente);
+        });
     }
 
-    private void verificar(String login, String senha) {
+    void exigir(UsuarioEntity cliente, String senha) {
+        protecao.confirmar(cliente.getLogin(), () -> {
+            validarFormato(senha);
+            verificarHash(senha, cliente);
+        });
+    }
+
+    private void validarFormato(String senha) {
         if (senha == null || senha.isBlank() || senha.length() > 64) {
             throw new IllegalArgumentException("Informe a senha atual do Sistema Banco com até 64 caracteres.");
         }
 
         LimiteSenhaBcrypt.validar(senha);
-        UsuarioEntity cliente = usuarios.findById(login)
-                .filter(usuario -> usuario.getPapel() == Papel.CLIENTE)
-                .orElseThrow(SenhaConfirmacaoInvalidaException::new);
+    }
+
+    private void verificarHash(String senha, UsuarioEntity cliente) {
         if (!passwordEncoder.matches(senha, cliente.getSenhaHash())) {
             throw new SenhaConfirmacaoInvalidaException();
         }

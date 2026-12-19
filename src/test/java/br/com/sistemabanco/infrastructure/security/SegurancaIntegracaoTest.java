@@ -1,5 +1,8 @@
 package br.com.sistemabanco.infrastructure.security;
 
+import br.com.sistemabanco.application.ContaService;
+import br.com.sistemabanco.domain.exception.ContaNaoEncontradaException;
+import br.com.sistemabanco.domain.exception.ServicoCepException;
 import br.com.sistemabanco.domain.model.ContaCorrente;
 import br.com.sistemabanco.domain.model.Endereco;
 import br.com.sistemabanco.domain.repository.ContaDAO;
@@ -14,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -25,10 +29,12 @@ import org.springframework.web.context.WebApplicationContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -42,6 +48,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -71,6 +79,12 @@ class SegurancaIntegracaoTest {
 
     @Autowired
     private ContaDAO contaDAO;
+
+    @Autowired
+    private ContaService contaService;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private CredencialDAO credencialDAO;
@@ -113,6 +127,138 @@ class SegurancaIntegracaoTest {
     }
 
     // ---- autenticação ----
+
+    @Test
+    void encerramentoExigeConfirmacaoDaSenha() throws Exception {
+        mvc.perform(delete("/contas/me").with(httpBasic(CPF_A, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/contas/me").with(httpBasic(CPF_A, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"senhaAtual":"SenhaErrada"}
+                                """))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.codigo").value("SENHA_CONFIRMACAO_INVALIDA"));
+        assertTrue(contaDAO.buscarPorCpf(CPF_A).isPresent());
+    }
+
+    @Test
+    void autoatendimentoExigeClienteEAOrigemExternaNaoGanhaPermissao() throws Exception {
+        var rotas = List.of(patch("/contas/me"), patch("/contas/me/senha"), delete("/contas/me"));
+        for (var rota : rotas) {
+            mvc.perform(rota.contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(rota.with(httpBasic("admin", SENHA_ADMIN)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(options("/contas/me")
+                        .header("Origin", "https://externo.example")
+                        .header("Access-Control-Request-Method", "DELETE"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    @Test
+    void patchAtualizaApenasCamposEnviadosDaContaAutenticada() throws Exception {
+        String cpf = "49272831008";
+        criarCliente(cpf, "Cliente Cadastro", "cadastro@example.com");
+        var outroCliente = contaService.buscarResumoConta(CPF_B);
+        var antes = contaService.buscarConta(cpf);
+        for (String corpo : new String[]{"{}", "null", "{\"titular\":null}", "{\"titular\":false}",
+                "{\"email\":\" \"}", "{\"cpf\":\"" + CPF_B + "\"}", "{\"saldo\":0}", "{\"tipo\":\"POUPANCA\"}"}) {
+            mvc.perform(patch("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))
+                            .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(patch("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"titular\":\"Marina Exemplo\"}"))
+                .andExpect(status().isNoContent());
+        var parcial = contaService.buscarConta(cpf);
+        assertEquals("Marina Exemplo", parcial.getTitular());
+        assertEquals(antes.getEmail(), parcial.getEmail());
+        assertEquals(antes.getEndereco(), parcial.getEndereco());
+
+        Endereco novoEndereco = new Endereco("20040020", "Rua Exemplo", "Centro", "Rio de Janeiro", "RJ");
+        when(cepService.buscarEnderecoPorCep("20040-020"))
+                .thenThrow(new ServicoCepException("Falha de teste")).thenReturn(novoEndereco);
+        String dados = "{\"email\":\"marina@example.com\",\"cep\":\"20040-020\"}";
+        mvc.perform(patch("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content(dados))
+                .andExpect(status().isBadGateway());
+        assertEquals(antes.getEmail(), contaService.buscarConta(cpf).getEmail());
+        mvc.perform(patch("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content(dados))
+                .andExpect(status().isNoContent());
+        var depois = contaService.buscarConta(cpf);
+        assertEquals("marina@example.com", depois.getEmail());
+        assertEquals(novoEndereco, depois.getEndereco());
+        assertEquals(antes.getSaldo(), depois.getSaldo());
+        assertEquals(outroCliente, contaService.buscarResumoConta(CPF_B));
+    }
+
+    @Test
+    void trocaSenhaAplicaCotaELimiteEmBytesERevogaASenhaAntiga() throws Exception {
+        String cpf = "28447159825";
+        criarCliente(cpf, "Cliente Senha", "senha@example.com");
+        String senhaNova = "é".repeat(36);
+        mvc.perform(patch("/contas/me/senha").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"senhaAtual\":\"" + SENHA_CLIENTE + "\",\"novaSenha\":\"" + senhaNova + "x\"}"))
+                .andExpect(status().isBadRequest());
+        String corpoIncorreto = "{\"senhaAtual\":\"SenhaErrada\",\"novaSenha\":\"NovaSenhaValida\"}";
+        for (int tentativa = 0; tentativa < 5; tentativa++) {
+            mvc.perform(patch("/contas/me/senha").with(httpBasic(cpf, SENHA_CLIENTE))
+                            .contentType(MediaType.APPLICATION_JSON).content(corpoIncorreto))
+                    .andExpect(status().isUnprocessableContent());
+        }
+        String corpo = "{\"senhaAtual\":\"" + SENHA_CLIENTE + "\",\"novaSenha\":\"" + senhaNova + "\"}";
+        mvc.perform(patch("/contas/me/senha").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().is(429))
+                .andExpect(header().exists("Retry-After"));
+        agora += Duration.ofMinutes(5).toMillis();
+        mvc.perform(patch("/contas/me/senha").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/contas/me").with(httpBasic(cpf, senhaNova))).andExpect(status().isOk());
+    }
+
+    @Test
+    void encerramentoPreservaHistoricoEImpedeAcessoEMovimentacoes() throws Exception {
+        String cpf = "93541134780";
+        contaDAO.salvar(new ContaCorrente("Cliente Encerramento", BigDecimal.TEN, cpf, "fechar@example.com", null));
+        credencialDAO.criarCliente(cpf, SENHA_CLIENTE);
+        String corpo = "{\"senhaAtual\":\"" + SENHA_CLIENTE + "\"}";
+        mvc.perform(delete("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))).andExpect(status().isOk());
+        contaService.sacar(cpf, BigDecimal.TEN);
+        String consulta = "SELECT id FROM transacoes WHERE cpf_titular = ? ORDER BY id";
+        var lancamentos = jdbc.queryForList(consulta, Integer.class, cpf);
+        assertEquals(1, lancamentos.size());
+        long contasAtivas = contaDAO.contarContas();
+        mvc.perform(delete("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isNoContent());
+        assertEquals(lancamentos, jdbc.queryForList(consulta, Integer.class, cpf));
+        assertEquals(contasAtivas - 1, contaDAO.contarContas());
+        assertTrue(usuarioRepository.findById(cpf).isEmpty());
+        mvc.perform(get("/contas/me").with(httpBasic(cpf, SENHA_CLIENTE))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/contas/me/depositos").with(httpBasic(cpf, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"valor\":1}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/transferencias").with(httpBasic(CPF_B, SENHA_CLIENTE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cpfDestino\":\"" + cpf + "\",\"valor\":1,\"senha\":\"" + SENHA_CLIENTE + "\"}"))
+                .andExpect(status().isNotFound());
+        assertThrows(ContaNaoEncontradaException.class, () -> contaService.depositar(cpf, BigDecimal.ONE));
+        assertThrows(ContaNaoEncontradaException.class, () -> contaService.sacar(cpf, BigDecimal.ONE));
+        assertThrows(ContaNaoEncontradaException.class, () -> contaService.transferir(cpf, CPF_B, BigDecimal.ONE));
+        mvc.perform(post("/contas").contentType(MediaType.APPLICATION_JSON).content(cadastroComSenha(cpf, SENHA_CLIENTE)))
+                .andExpect(status().isConflict());
+    }
 
     @Test
     void semCredencialDeveRetornar401() throws Exception {
