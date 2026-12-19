@@ -1,0 +1,486 @@
+{
+  "id": "monitoramento-api-publica-2026",
+  "name": "Sistema Banco | Monitoramento da API pública",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2e10a401-25ac-4f4a-a7ec-15ef5ce5fc01",
+      "name": "Executar monitoramento",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { startedAt: Date.now(), healthAttempts: 0 } }];"
+      },
+      "id": "e1e4c40e-4260-4e31-b583-ef8ae40137cd",
+      "name": "Iniciar monitor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nreturn [{ json: { startedAt: input.startedAt, healthAttempts: input.healthAttempts + 1 } }];"
+      },
+      "id": "df7759b1-f88f-43d6-a1e9-c9f87c19fc11",
+      "name": "Preparar tentativa de health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "url": "https://sistema-banco-api.onrender.com/actuator/health",
+        "method": "GET",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "outputPropertyName": "bodyText",
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "826e6cd0-66f7-46a8-9d8b-2e52d0907f72",
+      "name": "Consultar health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [660, 0],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst attempt = $('Preparar tentativa de health').item.json;\nconst statusCode = Number.isInteger(response.statusCode) ? response.statusCode : null;\nlet body;\nlet validJson = false;\nif (typeof response.bodyText === 'string') {\n  try {\n    body = JSON.parse(response.bodyText);\n    validJson = body !== null && typeof body === 'object' && !Array.isArray(body);\n  } catch {}\n}\n        const htmlStartup = statusCode === 200 && typeof response.bodyText === 'string' && /^\\s*</.test(response.bodyText);\nconst transient = Boolean(response.error) || [502, 503, 504].includes(statusCode) || htmlStartup;\nlet state = 'failure';\nlet category = 'health_http_error';\nif (statusCode === 200 && validJson && body.status === 'UP') {\n  state = 'up';\n  category = 'health_up';\n} else if (transient) {\n  category = 'health_unavailable';\n  if (attempt.healthAttempts < 4) state = 'retry';\n} else if (statusCode === 200) {\n  category = validJson ? 'health_down' : 'health_invalid_response';\n}\nreturn [{ json: {\n  state,\n  category,\n  healthHttp: statusCode ?? 'unavailable',\n  healthAttempts: attempt.healthAttempts,\n  startedAt: attempt.startedAt\n} }];"
+      },
+      "id": "f1297e20-c731-4d53-ae74-937ec43fce35",
+      "name": "Classificar health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c637974e-987e-4750-9597-19d73fdc70b1",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "retry",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f6cd610d-e18a-4bfc-aea6-ebd532d979ad",
+      "name": "Repetir health?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "3039d52d-3e07-4ca4-b56a-7648b102f5fd",
+      "name": "Aguardar inicialização",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1320, -160]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "078a7e22-0876-4d21-989e-cb71665f2a76",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "up",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dfd77289-61f3-4668-95b3-880a8698878e",
+      "name": "Health disponível?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1320, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nreturn [{ json: {\n  healthHttp: result.healthHttp,\n  healthAttempts: result.healthAttempts,\n  startedAt: result.startedAt\n} }];"
+      },
+      "id": "f0a90629-78fd-4592-a577-8226d4ce38d0",
+      "name": "Health confirmado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nreturn [{ json: {\n  state: 'failure',\n  stage: 'health',\n  category: result.category,\n  healthHttp: result.healthHttp,\n  accountHttp: 'skipped',\n  extractHttp: 'skipped',\n  healthAttempts: result.healthAttempts,\n  durationMs: Math.max(0, Date.now() - result.startedAt)\n} }];"
+      },
+      "id": "c0ae9c3d-3789-4c9e-bf6e-1ca55972b416",
+      "name": "Resumo de falha no health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 160]
+    },
+    {
+      "parameters": {
+        "url": "https://sistema-banco-api.onrender.com/contas/me",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "httpBasicAuth": {
+          "id": "8ae6f571-2990-43eb-8727-5e1fc3a020bc",
+          "name": "Monitor API | HTTP Basic"
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "outputPropertyName": "bodyText",
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "99d18234-1af4-45ee-9d4b-aaac2a9405b0",
+      "name": "Consultar minha conta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [1760, 0],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "8ae6f571-2990-43eb-8727-5e1fc3a020bc",
+          "name": "Monitor API | HTTP Basic"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst health = $('Health confirmado').first().json;\nlet body;\nlet validJson = false;\nif (typeof response.bodyText === 'string') {\n  try {\n    body = JSON.parse(response.bodyText);\n    validJson = body !== null && typeof body === 'object' && !Array.isArray(body);\n  } catch {}\n}\nconst statusCode = Number.isInteger(response.statusCode) ? response.statusCode : null;\nlet state = 'failure';\nlet category = [401, 403].includes(statusCode) ? 'authentication_failed' : 'account_unavailable';\nif (statusCode === 200) {\n            if (validJson && /^\\d{11}$/.test(body.cpf ?? '') && typeof body.titular === 'string' && body.titular.trim() && typeof body.tipo === 'string') {\n    state = 'account_up';\n    category = 'account_up';\n  } else {\n    category = 'account_invalid_response';\n  }\n}\nreturn [{ json: {\n  state,\n  category,\n  healthHttp: health.healthHttp,\n  accountHttp: statusCode ?? 'unavailable',\n  extractHttp: 'skipped',\n  healthAttempts: health.healthAttempts,\n  startedAt: health.startedAt,\n  accountCpf: state === 'account_up' ? body.cpf : null\n} }];"
+      },
+      "id": "a9efbbf3-3a4b-4877-82ae-d0963e08df02",
+      "name": "Validar minha conta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7ff7c931-6ca0-41fb-8d75-d3be581ae7b1",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "account_up",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fb63abf4-a02d-4cfe-9bf9-f3ae9ae323bc",
+      "name": "Conta válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nreturn [{ json: {\n  state: 'failure',\n  stage: 'account',\n  category: result.category,\n  healthHttp: result.healthHttp,\n  accountHttp: result.accountHttp,\n  extractHttp: 'skipped',\n  healthAttempts: result.healthAttempts,\n  durationMs: Math.max(0, Date.now() - result.startedAt)\n} }];"
+      },
+      "id": "cfbb0d25-7f57-4bd0-8d86-482068386300",
+      "name": "Resumo de falha na conta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2420, 160]
+    },
+    {
+      "parameters": {
+        "url": "https://sistema-banco-api.onrender.com/contas/me/extrato",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "httpBasicAuth": {
+          "id": "8ae6f571-2990-43eb-8727-5e1fc3a020bc",
+          "name": "Monitor API | HTTP Basic"
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limite",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "outputPropertyName": "bodyText",
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "d21cb665-3ebd-4e58-bcf4-8ed81beed193",
+      "name": "Consultar meu extrato",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [2420, 0],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "8ae6f571-2990-43eb-8727-5e1fc3a020bc",
+          "name": "Monitor API | HTTP Basic"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst account = $('Validar minha conta').first().json;\nlet body;\nlet validJson = false;\nif (typeof response.bodyText === 'string') {\n  try {\n    body = JSON.parse(response.bodyText);\n    validJson = body !== null && typeof body === 'object' && !Array.isArray(body);\n  } catch {}\n}\nconst statusCode = Number.isInteger(response.statusCode) ? response.statusCode : null;\nlet category = [401, 403].includes(statusCode) ? 'authentication_failed' : 'extract_unavailable';\nlet state = 'failure';\nif (statusCode === 200) {\n  if (validJson && body.cpf === account.accountCpf && Array.isArray(body.transacoes)) {\n    state = 'success';\n    category = 'success';\n  } else {\n    category = 'extract_invalid_response';\n  }\n}\nreturn [{ json: {\n  state,\n  stage: state === 'success' ? 'complete' : 'extract',\n  category,\n  healthHttp: account.healthHttp,\n  accountHttp: account.accountHttp,\n  extractHttp: statusCode ?? 'unavailable',\n  healthAttempts: account.healthAttempts,\n  durationMs: Math.max(0, Date.now() - account.startedAt)\n} }];"
+      },
+      "id": "8f13e751-4aca-43f9-ae9a-916c713e97c1",
+      "name": "Validar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2640, 0]
+    }
+  ],
+  "connections": {
+    "Executar monitoramento": {
+      "main": [
+        [
+          {
+            "node": "Iniciar monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Iniciar monitor": {
+      "main": [
+        [
+          {
+            "node": "Preparar tentativa de health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar tentativa de health": {
+      "main": [
+        [
+          {
+            "node": "Consultar health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar health": {
+      "main": [
+        [
+          {
+            "node": "Classificar health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classificar health": {
+      "main": [
+        [
+          {
+            "node": "Repetir health?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repetir health?": {
+      "main": [
+        [
+          {
+            "node": "Aguardar inicialização",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Health disponível?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar inicialização": {
+      "main": [
+        [
+          {
+            "node": "Preparar tentativa de health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health disponível?": {
+      "main": [
+        [
+          {
+            "node": "Health confirmado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resumo de falha no health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health confirmado": {
+      "main": [
+        [
+          {
+            "node": "Consultar minha conta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar minha conta": {
+      "main": [
+        [
+          {
+            "node": "Validar minha conta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar minha conta": {
+      "main": [
+        [
+          {
+            "node": "Conta válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conta válida?": {
+      "main": [
+        [
+          {
+            "node": "Consultar meu extrato",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resumo de falha na conta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar meu extrato": {
+      "main": [
+        [
+          {
+            "node": "Validar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}

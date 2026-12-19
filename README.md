@@ -5,6 +5,7 @@
 <h1>SISTEMA DE BANCO</h1>
 
 [![CI](https://github.com/kaiquejacob/sistema-banco/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kaiquejacob/sistema-banco/actions/workflows/ci.yml)
+[![Monitoramento da API](https://github.com/kaiquejacob/sistema-banco/actions/workflows/monitoramento-api.yml/badge.svg?branch=main)](https://github.com/kaiquejacob/sistema-banco/actions/workflows/monitoramento-api.yml)
 
 <p>
   <strong>KAIQUE JACOB</strong> · Java 25 · Spring Boot 4 · Spring Security · PostgreSQL · Docker
@@ -246,6 +247,8 @@ As migrações e a interface ficam em `src/main/resources`. Os testes Java e Jav
 ## `OBSERVABILIDADE`
 
 O Actuator fornece o health público. No ambiente local, o Prometheus coleta métricas com o papel `COLETA_METRICAS`, e o Grafana consulta o Prometheus. Veja o [guia de observabilidade](docs/observabilidade.md) para configurar a coleta e verificar o deploy.
+
+O [monitoramento diário e manual da API](workflows/README.md) verifica o health e as rotas autenticadas com uma conta fictícia de saldo zero.
 
 ---
 
