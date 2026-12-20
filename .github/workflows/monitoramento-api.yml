@@ -16,7 +16,7 @@ jobs:
   monitoramento:
     name: Checar API pública
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:

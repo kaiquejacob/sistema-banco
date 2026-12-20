@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const CREDENTIAL_ID = "8ae6f571-2990-43eb-8727-5e1fc3a020bc";
 const WORKFLOW_ID = "monitoramento-api-publica-2026";
+const N8N_BOOTSTRAP_TIMEOUT_MS = 90_000;
 const WORKFLOW_FILE = process.env.N8N_MONITOR_WORKFLOW
     ?? join(dirname(fileURLToPath(import.meta.url)), "monitoramento-api-publica.json");
 const REPORT_FIELDS = [
@@ -72,7 +73,7 @@ function isHttpPhase(value) {
         || (Number.isInteger(value) && value >= 100 && value <= 599);
 }
 
-function normalizeReport(value) {
+export function normalizeReport(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const keys = Object.keys(value).sort();
     if (keys.join(",") !== [...REPORT_FIELDS].sort().join(",")) return null;
@@ -80,8 +81,8 @@ function normalizeReport(value) {
     if (!["health", "account", "extract", "complete"].includes(value.stage)) return null;
     if (!CATEGORIES.has(value.category)) return null;
     if (!isHttpPhase(value.healthHttp) || !isHttpPhase(value.accountHttp) || !isHttpPhase(value.extractHttp)) return null;
-    if (!Number.isInteger(value.healthAttempts) || value.healthAttempts < 1 || value.healthAttempts > 4) return null;
-    if (!Number.isInteger(value.durationMs) || value.durationMs < 0 || value.durationMs > 360000) return null;
+    if (!Number.isInteger(value.healthAttempts) || value.healthAttempts < 1 || value.healthAttempts > 10) return null;
+    if (!Number.isInteger(value.durationMs) || value.durationMs < 0 || value.durationMs > 720000) return null;
     return Object.fromEntries(REPORT_FIELDS.map(key => [key, value[key]]));
 }
 
@@ -210,20 +211,22 @@ async function bootstrapOwner() {
     const address = "http://127.0.0.1:5678";
     let ready = false;
     try {
-        const deadline = Date.now() + 30000;
-        while (Date.now() < deadline) {
+        const deadline = performance.now() + N8N_BOOTSTRAP_TIMEOUT_MS;
+        while (performance.now() < deadline) {
             if (server.exitCode !== null || server.signalCode !== null) return false;
             try {
-                const health = await fetch(`${address}/healthz`, { signal: AbortSignal.timeout(1000) });
-                if (health.ok) {
-                    await health.arrayBuffer();
+                const readiness = await fetch(`${address}/healthz/readiness`, {
+                    signal: AbortSignal.timeout(1000)
+                });
+                await readiness.arrayBuffer();
+                if (readiness.ok) {
                     ready = true;
                     break;
                 }
-                await health.arrayBuffer();
             } catch {
-                await new Promise(resolve => setTimeout(resolve, 250));
+                // The local server may still be starting and not accepting connections.
             }
+            await new Promise(resolve => setTimeout(resolve, 250));
         }
         if (!ready) return false;
 
@@ -318,12 +321,14 @@ async function execute() {
     return report;
 }
 
-let result;
-try {
-    result = await execute();
-} catch {
-    result = failure("execute", "monitor_internal_error");
-}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    let result;
+    try {
+        result = await execute();
+    } catch {
+        result = failure("execute", "monitor_internal_error");
+    }
 
-console.log(JSON.stringify(result));
-if (result.state !== "success") process.exitCode = 1;
+    console.log(JSON.stringify(result));
+    if (result.state !== "success") process.exitCode = 1;
+}

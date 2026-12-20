@@ -2,13 +2,15 @@
 
 O workflow [`monitoramento-api.yml`](../.github/workflows/monitoramento-api.yml) executa diariamente às 12h17 UTC e também pode ser iniciado manualmente. Cada execução cria um contêiner descartável com `docker.n8n.io/n8nio/n8n:3.5.8`, importa o fluxo inativo [monitoramento-api-publica.json](monitoramento-api-publica.json), executa-o pela CLI e remove o contêiner. Não há servidor n8n permanente nem armazenamento persistente.
 
+Antes de configurar o proprietário temporário e importar a credencial, o script aguarda até 90 segundos pelo endpoint local `/healthz/readiness` do n8n. Esse endpoint confirma que as migrações do banco descartável terminaram e que o n8n está pronto para receber chamadas.
+
 O fluxo faz somente estas consultas GET, nessa ordem:
 
-1. `/actuator/health`, sem autenticação. Espera HTTP 200 com JSON `status: UP`. Timeout, erro transitório de rede, 502/503/504 e a tela HTML de inicialização do Render retornada com 200 permitem até quatro tentativas, com 30 segundos entre elas. Outros status, JSON inválido e estado diferente de `UP` encerram a checagem.
+1. `/actuator/health`, sem autenticação. Espera HTTP 200 com JSON `status: UP`. Timeout, erro transitório de rede, 502/503/504 e a tela HTML de inicialização do Render retornada com 200 permitem até dez tentativas no total, com 30 segundos entre elas. Outros status, JSON inválido e estado diferente de `UP` encerram a checagem.
 2. `/contas/me`, com HTTP Basic.
 3. `/contas/me/extrato?limite=1`, com a mesma credencial. A consulta é omitida se a conta falhar. Extrato vazio é válido; quando há resposta, o CPF precisa corresponder ao da conta e `transacoes` precisa ser uma lista.
 
-As chamadas têm timeout de 20 segundos e não seguem redirecionamentos. Falhas nas rotas autenticadas não repetem tentativas de login. O limite do health é de aproximadamente 170 segundos, incluindo chamadas e esperas.
+As chamadas têm timeout de 20 segundos e não seguem redirecionamentos. Falhas nas rotas autenticadas não repetem tentativas de login. O orçamento do health é de até 470 segundos, somando dez chamadas de até 20 segundos e nove esperas de 30 segundos. O job inteiro tem limite de 12 minutos.
 
 ## Preparar a conta fictícia
 
@@ -50,7 +52,7 @@ O comando imprime somente o resumo validado em JSON e retorna código diferente 
 Remove-Item Env:BANCO_MONITOR_CPF, Env:BANCO_MONITOR_SENHA
 ```
 
-Os cenários automatizados usam o mesmo contêiner e uma API HTTP simulada. Execute-os com:
+Os testes locais verificam a espera configurada e os limites do relatório. Os testes de integração usam o mesmo contêiner, uma API HTTP simulada e esperas reduzidas para um segundo. Eles cobrem a recuperação na décima tentativa e o encerramento quando todas as tentativas falham. Execute a suíte com:
 
 ```powershell
 node --test workflows/monitoramento-api.test.mjs
@@ -58,7 +60,7 @@ node --test workflows/monitoramento-api.test.mjs
 
 ## Agenda e custos
 
-O serviço no Render Free entra em repouso após 15 minutos sem tráfego. A checagem diária acorda a API; a primeira resposta pode ser a tela de inicialização e o fluxo aguarda a inicialização por até cerca de 170 segundos. O plano Free oferece 750 horas por workspace por mês. O runner padrão do GitHub Actions é gratuito para repositórios públicos.
+O serviço no Render Free entra em repouso após 15 minutos sem tráfego. A checagem diária acorda a API, e a primeira resposta pode ser a tela de inicialização. A janela de novas tentativas cobre o caso observado em que o Spring Boot levou 140,5 segundos para iniciar. O plano Free oferece 750 horas por workspace por mês. O runner padrão do GitHub Actions é gratuito para repositórios públicos.
 
 Agendamentos do GitHub usam UTC, rodam a partir da branch padrão e podem atrasar sob carga. Em repositórios públicos, o GitHub pode desativar workflows agendados após 60 dias sem atividade no repositório. Use **Run workflow** para uma checagem imediata ou diagnóstico.
 

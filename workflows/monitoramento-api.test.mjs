@@ -6,6 +6,9 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+
+import { normalizeReport } from "./executar-monitoramento.mjs";
 
 const workflowPath = new URL("./monitoramento-api-publica.json", import.meta.url);
 const runnerPath = new URL("./executar-monitoramento.mjs", import.meta.url);
@@ -13,6 +16,7 @@ const image = "docker.n8n.io/n8nio/n8n:3.5.8";
 const cpf = "12345678909";
 const senha = "monitor-canary-password";
 const titular = "monitor-canary-titular";
+const basicToken = Buffer.from(`${cpf}:${senha}`).toString("base64");
 const paths = ["/actuator/health", "/contas/me", "/contas/me/extrato?limite=1"];
 
 test("exports an inactive monitor workflow with read-only checks and no execution retention", () => {
@@ -23,7 +27,8 @@ test("exports an inactive monitor workflow with read-only checks and no executio
 
     assert.equal(workflow.active, false);
     assert.ok(nodes.some(node => node.type === "n8n-nodes-base.manualTrigger"));
-    assert.ok(nodes.some(node => node.type === "n8n-nodes-base.wait"));
+    const wait = nodes.find(node => node.type === "n8n-nodes-base.wait");
+    assert.deepEqual(wait.parameters, { amount: 30, unit: "seconds" });
     assert.deepEqual(requests.map(node => node.parameters.method), ["GET", "GET", "GET"]);
     assert.deepEqual(requests.map(node => new URL(node.parameters.url).pathname), [
         "/actuator/health",
@@ -37,6 +42,39 @@ test("exports an inactive monitor workflow with read-only checks and no executio
     assert.equal(workflow.settings.saveManualExecutions, false);
     assert.equal(workflow.settings.saveDataSuccessExecution, "none");
     assert.equal(workflow.settings.saveDataErrorExecution, "none");
+});
+
+test("retries transient health responses through attempt nine and stops on attempt ten", () => {
+    const workflow = JSON.parse(readFileSync(workflowPath, "utf8"));
+    const classifier = workflow.nodes.find(node => node.name === "Classificar health");
+    const classify = (healthAttempts, response) => runInNewContext(`(() => {${classifier.parameters.jsCode}})()`, {
+        $input: { first: () => ({ json: response }) },
+        $: () => ({ item: { json: { healthAttempts, startedAt: 0 } } })
+    })[0].json;
+
+    for (let attempt = 1; attempt < 10; attempt += 1) {
+        assert.equal(classify(attempt, { statusCode: 503 }).state, "retry", `attempt ${attempt}`);
+    }
+    const failure = classify(10, { statusCode: 503 });
+    assert.equal(failure.state, "failure");
+    assert.equal(failure.category, "health_unavailable");
+    assert.equal(classify(10, { statusCode: 200, bodyText: '{"status":"UP"}' }).state, "up");
+});
+
+test("validates reports against the ten-attempt and twelve-minute limits", () => {
+    const report = {
+        state: "success",
+        stage: "complete",
+        category: "success",
+        healthHttp: 200,
+        accountHttp: 200,
+        extractHttp: 200,
+        healthAttempts: 10,
+        durationMs: 720000
+    };
+    assert.deepEqual(normalizeReport(report), report);
+    assert.equal(normalizeReport({ ...report, healthAttempts: 11 }), null);
+    assert.equal(normalizeReport({ ...report, durationMs: 720001 }), null);
 });
 
 async function dockerRun(args, env = {}) {
@@ -122,7 +160,7 @@ async function executeScenario(t, handlers, { secrets = true } = {}) {
         : { BANCO_MONITOR_CPF: "", BANCO_MONITOR_SENHA: "" };
     const result = await dockerRun(args, env);
     const combinedOutput = result.stdout + result.stderr;
-    for (const sensitiveValue of [cpf, senha, titular]) {
+    for (const sensitiveValue of [cpf, senha, titular, basicToken]) {
         assert.ok(!combinedOutput.includes(sensitiveValue), "container output must not expose sensitive data");
     }
     const lines = result.stdout.trim().split(/\r?\n/);
@@ -155,7 +193,7 @@ function successfulApi() {
 function assertCallOrder(calls, expectedPaths) {
     assert.deepEqual(calls.map(call => call.path), expectedPaths);
     assert.ok(calls.every(call => call.method === "GET"));
-    const expectedAuthorization = `Basic ${Buffer.from(`${cpf}:${senha}`).toString("base64")}`;
+    const expectedAuthorization = `Basic ${basicToken}`;
     assert.ok(calls.filter(call => call.path === "/actuator/health").every(call => call.authorization === null));
     assert.ok(calls.filter(call => call.path !== "/actuator/health").every(call => call.authorization === expectedAuthorization));
 }
@@ -171,13 +209,17 @@ function safeOutputPreview(output) {
         .slice(0, 180));
 }
 
-test("succeeds with an empty statement and sends only the three expected GET requests", { timeout: 300000 }, async t => {
-    const result = await executeScenario(t, successfulApi());
+function assertMonitorSuccess(result) {
     assert.equal(result.status, 0, JSON.stringify({
         summary: result.summary,
         calls: result.calls.map(({ method, path }) => [method, path]),
         preview: safeOutputPreview(result.output)
     }));
+}
+
+test("succeeds with an empty statement and sends only the three expected GET requests", { timeout: 300000 }, async t => {
+    const result = await executeScenario(t, successfulApi());
+    assertMonitorSuccess(result);
     assert.deepEqual(result.summary, {
         state: "success",
         stage: "complete",
@@ -192,17 +234,21 @@ test("succeeds with an empty statement and sends only the three expected GET req
     assert.ok(Number.isInteger(result.summary.durationMs));
 });
 
-test("recovers from a slow Render startup without repeating authenticated requests", { timeout: 300000 }, async t => {
+test("recovers on the tenth health attempt without repeating authenticated requests", { timeout: 300000 }, async t => {
     let healthCalls = 0;
     const handlers = successfulApi();
     handlers["/actuator/health"] = (_req, res) => {
         healthCalls += 1;
-        response(res, healthCalls === 1 ? 503 : 200, { status: healthCalls === 1 ? "STARTING" : "UP" });
+        if (healthCalls < 10) {
+            response(res, 503, { status: "STARTING" });
+        } else {
+            response(res, 200, { status: "UP" });
+        }
     };
     const result = await executeScenario(t, handlers);
-    assert.equal(result.status, 0);
-    assert.equal(result.summary.healthAttempts, 2);
-    assertCallOrder(result.calls, ["/actuator/health", ...paths]);
+    assertMonitorSuccess(result);
+    assert.equal(result.summary.healthAttempts, 10);
+    assertCallOrder(result.calls, [...Array(9).fill("/actuator/health"), ...paths]);
 });
 
 test("retries the Render HTML startup page returned with HTTP 200", { timeout: 300000 }, async t => {
@@ -229,8 +275,9 @@ test("fails after exhausting transient health retries", { timeout: 300000 }, asy
     assert.equal(result.status, 1);
     assert.equal(result.summary.state, "failure");
     assert.equal(result.summary.stage, "health");
-    assert.equal(result.summary.healthAttempts, 4);
-    assert.deepEqual(result.calls.map(call => call.path), Array(4).fill("/actuator/health"));
+    assert.equal(result.summary.category, "health_unavailable");
+    assert.equal(result.summary.healthAttempts, 10);
+    assertCallOrder(result.calls, Array(10).fill("/actuator/health"));
 });
 
 test("retries and reports an unavailable health transport", { timeout: 300000 }, async t => {
@@ -240,8 +287,8 @@ test("retries and reports an unavailable health transport", { timeout: 300000 },
     assert.equal(result.status, 1);
     assert.equal(result.summary.category, "health_unavailable");
     assert.equal(result.summary.healthHttp, "unavailable");
-    assert.equal(result.summary.healthAttempts, 4);
-    assert.deepEqual(result.calls.map(call => call.path), Array(4).fill("/actuator/health"));
+    assert.equal(result.summary.healthAttempts, 10);
+    assertCallOrder(result.calls, Array(10).fill("/actuator/health"));
 });
 
 test("reports authentication failure without retrying or querying the statement", { timeout: 300000 }, async t => {
